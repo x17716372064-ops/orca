@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildRelayLaunchInjection, resolveRelayConfigForLaunch } from './relay-env-builder'
+import { mergeThirdPartyRelayModelCatalog } from './relay-model-catalog'
 import { createDefaultThirdPartyRelayConfig } from './relay-presets'
 import type { RelayProfile } from './relay-types'
 
@@ -135,5 +136,69 @@ describe('third-party relay env builder', () => {
         projectId: 'repo-1'
       }).shouldInject
     ).toBe(false)
+  })
+
+  it('supports dsh agent id, legacy deepseek binding fallback, and ensures DEEPSEEK_* env', () => {
+    const config = createDefaultThirdPartyRelayConfig()
+    config.profiles = [
+      makeProfile({
+        id: 'p-coco',
+        name: 'coco-deepseek',
+        protocol: 'anthropic',
+        baseUrl: 'https://coco.relay.test',
+        authMode: 'anthropic-token',
+        defaultModel: 'deepseek-v4.1-flash-1017',
+        cachedModels: ['deepseek-v4.1-flash-1017']
+      })
+    ]
+    // 模拟用户旧配置存储在 bindings.deepseek
+    config.bindings.deepseek = {
+      agentId: 'deepseek',
+      enabled: true,
+      profileId: 'p-coco',
+      envOverrides: {},
+      argsOverride: []
+    }
+
+    const resolved = resolveRelayConfigForLaunch(config, { agentId: 'dsh' })
+    expect(resolved.shouldInject).toBe(true)
+    expect(resolved.profile?.id).toBe('p-coco')
+
+    const injection = buildRelayLaunchInjection(resolved, 'sk-coco-123', 'dsh', 'dsh')
+    expect(injection.env).toEqual({
+      ANTHROPIC_BASE_URL: 'https://coco.relay.test',
+      ANTHROPIC_AUTH_TOKEN: 'sk-coco-123',
+      ANTHROPIC_MODEL: 'deepseek-v4.1-flash-1017',
+      DEEPSEEK_BASE_URL: 'https://coco.relay.test',
+      DEEPSEEK_API_KEY: 'sk-coco-123'
+    })
+
+    const merged = mergeThirdPartyRelayModelCatalog({ origin: 'unknown' }, config, {
+      agentId: 'dsh'
+    })
+    expect(merged?.origin).toBe('probe')
+    if (merged && merged.origin !== 'unknown') {
+      expect(merged.models[0]?.id).toBe('deepseek-v4.1-flash-1017')
+    }
+  })
+
+  it('falls back claude-agent-teams -> claude and opencode2 -> opencode', () => {
+    const config = createDefaultThirdPartyRelayConfig()
+    config.profiles = [
+      makeProfile({
+        id: 'p-claude',
+        name: 'C',
+        protocol: 'anthropic',
+        authMode: 'anthropic-token'
+      }),
+      makeProfile({ id: 'p-oc', name: 'O', protocol: 'openai', authMode: 'openai-api-key' })
+    ]
+    config.bindings.claude = { ...config.bindings.claude, enabled: true, profileId: 'p-claude' }
+    config.bindings.opencode = { ...config.bindings.opencode, enabled: true, profileId: 'p-oc' }
+
+    expect(resolveRelayConfigForLaunch(config, { agentId: 'claude-agent-teams' }).profile?.id).toBe(
+      'p-claude'
+    )
+    expect(resolveRelayConfigForLaunch(config, { agentId: 'opencode2' }).profile?.id).toBe('p-oc')
   })
 })

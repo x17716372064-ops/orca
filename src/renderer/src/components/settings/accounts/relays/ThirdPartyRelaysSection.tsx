@@ -10,8 +10,8 @@ import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import {
   BUILTIN_RELAY_AGENT_PRESETS,
-  createDefaultThirdPartyRelayConfig,
   getRelayAgentLabel,
+  normalizeThirdPartyRelayConfig,
   RELAY_PROTOCOL_PRESETS
 } from '../../../../../../shared/third-party-relays/relay-presets'
 import type {
@@ -39,7 +39,7 @@ export function ThirdPartyRelaysSection({
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
 
   const config: ThirdPartyRelayConfig = useMemo(
-    () => settings.thirdPartyRelays ?? createDefaultThirdPartyRelayConfig(),
+    () => normalizeThirdPartyRelayConfig(settings.thirdPartyRelays),
     [settings.thirdPartyRelays]
   )
 
@@ -103,7 +103,7 @@ export function ThirdPartyRelaysSection({
       }
     }
     for (const id of Object.keys(config.bindings ?? {})) {
-      if (!seen.has(id)) {
+      if (id !== 'deepseek' && !seen.has(id)) {
         seen.add(id)
         result.push(id)
       }

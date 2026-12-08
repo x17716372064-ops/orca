@@ -1,3 +1,4 @@
+import { appendRelayCliArgs, normalizeRelayBaseUrl } from './relay-text'
 import type {
   RelayProfile,
   ResolvedRelayConfig,
@@ -5,61 +6,28 @@ import type {
   ThirdPartyRelayConfig
 } from './relay-types'
 
-export function maskRelaySecret(secret: string | null | undefined): string {
-  if (!secret) {
-    return ''
-  }
-  const trimmed = secret.trim()
-  if (trimmed.length <= 8) {
-    return `${trimmed.slice(0, 2)}****`
-  }
-  return `${trimmed.slice(0, 5)}****${trimmed.slice(-4)}`
+export {
+  formatRelayEnvText,
+  maskRelaySecret,
+  normalizeRelayBaseUrl,
+  parseRelayEnvText
+} from './relay-text'
+
+const AGENT_RELAY_CANDIDATES: Record<string, readonly string[]> = {
+  dsh: ['dsh', 'deepseek'],
+  'claude-agent-teams': ['claude-agent-teams', 'claude'],
+  opencode2: ['opencode2', 'opencode']
 }
 
-export function normalizeRelayBaseUrl(raw: string): string {
-  return raw.trim().replace(/\/+$/, '')
-}
-
-export function parseRelayEnvText(text: string): Record<string, string> {
-  const result: Record<string, string> = {}
-  for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim()
-    if (!line || line.startsWith('#')) {
-      continue
-    }
-    const eqIdx = line.indexOf('=')
-    if (eqIdx <= 0) {
-      continue
-    }
-    const key = line.slice(0, eqIdx).trim()
-    let val = line.slice(eqIdx + 1).trim()
-    if (
-      (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
-      (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
-    ) {
-      val = val.slice(1, -1)
-    }
-    if (key) {
-      result[key] = val
-    }
-  }
-  return result
-}
-
-export function formatRelayEnvText(env: Record<string, string> | undefined): string {
-  if (!env) {
-    return ''
-  }
-  return Object.entries(env)
-    .map(([key, value]) => `${key}=${value}`)
-    .join('\n')
+function getAgentCandidates(agentId: string): readonly string[] {
+  return AGENT_RELAY_CANDIDATES[agentId] ?? [agentId]
 }
 
 function findMatchingOverride(
   overrides: readonly ScopeRelayOverride[],
   scopeType: 'workspace' | 'project',
   scopeId: string | null | undefined,
-  agentId: string
+  candidates: readonly string[]
 ): ScopeRelayOverride | undefined {
   if (!scopeId) {
     return undefined
@@ -67,7 +35,13 @@ function findMatchingOverride(
   const active = overrides.filter(
     (o) => o.enabled && o.scopeType === scopeType && o.scopeId === scopeId
   )
-  return active.find((o) => o.agentId === agentId) ?? active.find((o) => o.agentId === '*')
+  for (const candidate of candidates) {
+    const matched = active.find((o) => o.agentId === candidate)
+    if (matched) {
+      return matched
+    }
+  }
+  return active.find((o) => o.agentId === '*')
 }
 
 function findEnabledProfile(
@@ -106,11 +80,12 @@ export function resolveRelayConfigForLaunch(
     }
   }
 
+  const candidates = getAgentCandidates(target.agentId)
   const wsOverride = findMatchingOverride(
     config.overrides,
     'workspace',
     target.workspaceId,
-    target.agentId
+    candidates
   )
   if (wsOverride) {
     if (wsOverride.mode === 'direct') {
@@ -141,7 +116,7 @@ export function resolveRelayConfigForLaunch(
     config.overrides,
     'project',
     target.projectId,
-    target.agentId
+    candidates
   )
   if (projectOverride) {
     if (projectOverride.mode === 'direct') {
@@ -168,18 +143,20 @@ export function resolveRelayConfigForLaunch(
     }
   }
 
-  const binding = config.bindings[target.agentId]
-  if (binding?.enabled) {
-    const profile = findEnabledProfile(config.profiles, binding.profileId)
-    if (profile) {
-      return {
-        source: 'global',
-        shouldInject: true,
-        profile,
-        modelOverride: binding.modelOverride,
-        envOverrides: binding.envOverrides ?? {},
-        argsOverride: binding.argsOverride ?? [],
-        reason: `命中全局代理配置（${target.agentId}）`
+  for (const candidate of candidates) {
+    const binding = config.bindings[candidate]
+    if (binding?.enabled) {
+      const profile = findEnabledProfile(config.profiles, binding.profileId)
+      if (profile) {
+        return {
+          source: 'global',
+          shouldInject: true,
+          profile,
+          modelOverride: binding.modelOverride,
+          envOverrides: binding.envOverrides ?? {},
+          argsOverride: binding.argsOverride ?? [],
+          reason: `命中全局代理配置（${candidate}）`
+        }
       }
     }
   }
@@ -192,16 +169,6 @@ export function resolveRelayConfigForLaunch(
     argsOverride: [],
     reason: '未启用中转，按默认直连启动'
   }
-}
-
-function appendCliArgs(command: string, args: readonly string[]): string {
-  if (args.length === 0) {
-    return command
-  }
-  const quoted = args.map((arg) =>
-    /^[a-zA-Z0-9_./:-]+$/.test(arg) ? arg : `"${arg.replace(/"/g, '\\"')}"`
-  )
-  return `${command} ${quoted.join(' ')}`.trim()
 }
 
 export function buildRelayLaunchInjection(
@@ -324,6 +291,15 @@ export function buildRelayLaunchInjection(
     }
   }
 
+  if (agentId === 'dsh') {
+    if (baseUrl && !env.DEEPSEEK_BASE_URL) {
+      env.DEEPSEEK_BASE_URL = baseUrl
+    }
+    if (key && !env.DEEPSEEK_API_KEY) {
+      env.DEEPSEEK_API_KEY = key
+    }
+  }
+
   for (const [k, v] of Object.entries(profile.extraEnv ?? {})) {
     if (k.trim()) {
       env[k.trim()] = v
@@ -346,6 +322,6 @@ export function buildRelayLaunchInjection(
 
   return {
     env,
-    command: appendCliArgs(baseCommand, appendedArgs)
+    command: appendRelayCliArgs(baseCommand, appendedArgs)
   }
 }

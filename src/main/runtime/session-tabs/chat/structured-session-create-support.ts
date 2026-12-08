@@ -165,7 +165,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     }
     await this.accounts.prepareHostAgentLaunch(input.agent)
     const settings = this.requireStore().getSettings()
-    const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings)
+    const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings, input.worktree)
     const options = structuredLaunchSeedOptions(
       {
         ...settings,

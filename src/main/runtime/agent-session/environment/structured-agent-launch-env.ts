@@ -7,7 +7,10 @@ import {
   buildRelayLaunchInjection,
   resolveRelayConfigForLaunch
 } from '../../../../shared/third-party-relays/relay-env-builder'
-import { getCachedRelaySecret } from '../../../third-party-relays/relay-secret-store'
+import {
+  getCachedRelaySecret,
+  getThirdPartyRelayStore
+} from '../../../third-party-relays/relay-secret-store'
 
 export type StructuredAgentLaunchEnvSettings = Pick<
   GlobalSettings,
@@ -36,10 +39,24 @@ export function structuredAgentLaunchEnv(
   agent: string,
   settings: Partial<StructuredAgentLaunchEnvSettings>,
   accountEnv: Readonly<Record<string, string>>,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  workspaceId?: string | null
 ): Record<string, string> {
   const agentEnv = isTuiAgent(agent) ? resolveTuiAgentLaunchEnv(agent, settings) : {}
-  const resolvedRelay = resolveRelayConfigForLaunch(settings.thirdPartyRelays, { agentId: agent })
+  let projectId: string | null = null
+  if (workspaceId) {
+    const sepIndex = workspaceId.indexOf('::')
+    const candidateRepoId = sepIndex > 0 ? workspaceId.slice(0, sepIndex) : null
+    const store = getThirdPartyRelayStore()
+    if (candidateRepoId && store?.getRepos().some((repo) => repo.id === candidateRepoId)) {
+      projectId = candidateRepoId
+    }
+  }
+  const resolvedRelay = resolveRelayConfigForLaunch(settings.thirdPartyRelays, {
+    agentId: agent,
+    workspaceId: workspaceId ?? null,
+    projectId
+  })
   const relayEnv =
     resolvedRelay.shouldInject && resolvedRelay.profile
       ? buildRelayLaunchInjection(

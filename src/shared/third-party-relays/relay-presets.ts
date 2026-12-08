@@ -27,10 +27,16 @@ export const BUILTIN_RELAY_AGENT_PRESETS: readonly RelayAgentPreset[] = [
     hint: 'GOOGLE_GEMINI_BASE_URL + GEMINI_API_KEY'
   },
   {
-    id: 'deepseek',
-    label: 'DeepSeek',
+    id: 'dsh',
+    label: 'DeepSeek Harness',
     defaultProtocol: 'deepseek',
     hint: 'DEEPSEEK_* + OPENAI_* 兼容变量'
+  },
+  {
+    id: 'antigravity',
+    label: 'Antigravity',
+    defaultProtocol: 'gemini',
+    hint: 'GOOGLE_GEMINI_BASE_URL + GEMINI_API_KEY'
   },
   {
     id: 'opencode',
@@ -150,4 +156,19 @@ export function createDefaultThirdPartyRelayConfig(): ThirdPartyRelayConfig {
 
 export function getRelayAgentLabel(agentId: string): string {
   return BUILTIN_RELAY_AGENT_PRESETS.find((item) => item.id === agentId)?.label ?? agentId
+}
+
+export function normalizeThirdPartyRelayConfig(
+  raw: ThirdPartyRelayConfig | undefined
+): ThirdPartyRelayConfig {
+  const base = raw ?? createDefaultThirdPartyRelayConfig()
+  const legacyDeepseek = base.bindings?.deepseek
+  if (legacyDeepseek && !base.bindings?.dsh?.enabled && !base.bindings?.dsh?.profileId) {
+    const { deepseek: _removed, ...restBindings } = base.bindings
+    return {
+      ...base,
+      bindings: { ...restBindings, dsh: { ...legacyDeepseek, agentId: 'dsh' } }
+    }
+  }
+  return base
 }
