@@ -22,6 +22,7 @@ import {
 import { journalLifecycleMutationItemId } from './writing/journal-lifecycle-mutation'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import { applyJournalDomainLifecycleOperation } from './journal-domain-taken-stop'
+import { recordJournalTurnUsage } from '../../third-party-relays/relay-usage-store'
 
 export type JournalDomainStepsCommit = JournalDomainLifecycleCommit & { value: JournalStepsResult }
 
@@ -248,6 +249,21 @@ function writeStep(
     savedAt,
     command.facts?.stopSettle
   )
+  if (body.kind === 'turn' && body.state !== 'running' && body.contextUsage?.used) {
+    recordJournalTurnUsage({
+      sessionId: target.sessionId,
+      turnId: body.turnId,
+      agent:
+        'provider' in identity && typeof identity.provider === 'string'
+          ? identity.provider
+          : 'unknown',
+      state: body.state,
+      startedAt: body.startedAt,
+      completedAt: body.completedAt,
+      durationMs: body.durationMs,
+      contextUsage: body.contextUsage
+    })
+  }
   const snapshot = step.kind === 'resolved-item' && step.resolution.kind === 'text-snapshot'
   const commit: JournalDomainLifecycleCommit = {
     ...written,

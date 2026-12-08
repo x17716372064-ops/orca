@@ -47,9 +47,94 @@ function findEnabledProfile(
   return found && found.enabled ? found : null
 }
 
+function normalizeModelToken(modelId: string): string {
+  const trimmed = modelId.trim()
+  if (trimmed.startsWith('orca-relay/')) {
+    return trimmed.slice('orca-relay/'.length).toLowerCase()
+  }
+  return trimmed.toLowerCase()
+}
+
+function shouldBypassForCoexistMode(
+  profile: RelayProfile,
+  modelOverride: string | undefined,
+  coexistWithOfficial: boolean | undefined,
+  selectedModel: string | null | undefined
+): boolean {
+  if (!coexistWithOfficial) {
+    return false
+  }
+  const picked = selectedModel?.trim()
+  if (!picked) {
+    return false
+  }
+  const relayModels = new Set<string>()
+  for (const model of profile.cachedModels ?? []) {
+    const norm = normalizeModelToken(model)
+    if (norm) {
+      relayModels.add(norm)
+    }
+  }
+  if (profile.defaultModel?.trim()) {
+    relayModels.add(normalizeModelToken(profile.defaultModel))
+  }
+  if (modelOverride?.trim()) {
+    relayModels.add(normalizeModelToken(modelOverride))
+  }
+  if (relayModels.size === 0) {
+    return false
+  }
+  return !relayModels.has(normalizeModelToken(picked))
+}
+
+function buildMatchedResolution(
+  source: 'workspace' | 'project' | 'global',
+  profile: RelayProfile,
+  entry: {
+    modelOverride?: string
+    coexistWithOfficial?: boolean
+    envOverrides?: Record<string, string>
+    argsOverride?: string[]
+  },
+  selectedModel: string | null | undefined,
+  reason: string
+): ResolvedRelayConfig {
+  if (
+    shouldBypassForCoexistMode(
+      profile,
+      entry.modelOverride,
+      entry.coexistWithOfficial,
+      selectedModel
+    )
+  ) {
+    return {
+      source: 'direct',
+      shouldInject: false,
+      profile: null,
+      envOverrides: {},
+      argsOverride: [],
+      reason: '共存模式：所选为官方模型，直连官方'
+    }
+  }
+  return {
+    source,
+    shouldInject: true,
+    profile,
+    modelOverride: entry.modelOverride,
+    envOverrides: entry.envOverrides ?? {},
+    argsOverride: entry.argsOverride ?? [],
+    reason
+  }
+}
+
 export function resolveRelayConfigForLaunch(
   config: ThirdPartyRelayConfig | undefined,
-  target: { agentId: string; workspaceId?: string | null; projectId?: string | null }
+  target: {
+    agentId: string
+    workspaceId?: string | null
+    projectId?: string | null
+    selectedModel?: string | null
+  }
 ): ResolvedRelayConfig {
   if (!config) {
     return {
@@ -92,15 +177,13 @@ export function resolveRelayConfigForLaunch(
     }
     const profile = findEnabledProfile(config.profiles, wsOverride.profileId)
     if (profile) {
-      return {
-        source: 'workspace',
-        shouldInject: true,
+      return buildMatchedResolution(
+        'workspace',
         profile,
-        modelOverride: wsOverride.modelOverride,
-        envOverrides: wsOverride.envOverrides ?? {},
-        argsOverride: wsOverride.argsOverride ?? [],
-        reason: `命中工作区覆盖（${wsOverride.scopeLabel}）`
-      }
+        wsOverride,
+        target.selectedModel,
+        `命中工作区覆盖（${wsOverride.scopeLabel}）`
+      )
     }
   }
 
@@ -123,15 +206,13 @@ export function resolveRelayConfigForLaunch(
     }
     const profile = findEnabledProfile(config.profiles, projectOverride.profileId)
     if (profile) {
-      return {
-        source: 'project',
-        shouldInject: true,
+      return buildMatchedResolution(
+        'project',
         profile,
-        modelOverride: projectOverride.modelOverride,
-        envOverrides: projectOverride.envOverrides ?? {},
-        argsOverride: projectOverride.argsOverride ?? [],
-        reason: `命中项目覆盖（${projectOverride.scopeLabel}）`
-      }
+        projectOverride,
+        target.selectedModel,
+        `命中项目覆盖（${projectOverride.scopeLabel}）`
+      )
     }
   }
 
@@ -140,15 +221,13 @@ export function resolveRelayConfigForLaunch(
     if (binding?.enabled) {
       const profile = findEnabledProfile(config.profiles, binding.profileId)
       if (profile) {
-        return {
-          source: 'global',
-          shouldInject: true,
+        return buildMatchedResolution(
+          'global',
           profile,
-          modelOverride: binding.modelOverride,
-          envOverrides: binding.envOverrides ?? {},
-          argsOverride: binding.argsOverride ?? [],
-          reason: `命中全局代理配置（${candidate}）`
-        }
+          binding,
+          target.selectedModel,
+          `命中全局代理配置（${candidate}）`
+        )
       }
     }
   }

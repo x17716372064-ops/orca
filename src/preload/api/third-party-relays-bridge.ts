@@ -5,17 +5,25 @@ import type {
   RelaySecretMeta,
   RelayTestSummary
 } from '../../shared/third-party-relays/relay-types'
+import type {
+  RelayUsageFilter,
+  RelayUsageSummary
+} from '../../shared/third-party-relays/relay-usage-types'
 
 export type ThirdPartyRelaysApi = {
   getSecretsMeta: (profileIds: string[]) => Promise<Record<string, RelaySecretMeta>>
   setSecret: (profileId: string, apiKey: string | null) => Promise<{ ok: boolean }>
   testConnection: (input: RelayProbeInput) => Promise<RelayTestSummary>
   fetchModels: (input: RelayProbeInput) => Promise<RelayFetchModelsResult>
+  getUsageSummary: (filter?: RelayUsageFilter) => Promise<RelayUsageSummary>
+  clearUsageStats: () => Promise<{ ok: boolean }>
 }
 
 export const thirdPartyRelaysApi: ThirdPartyRelaysApi = {
   getSecretsMeta: (profileIds) => ipcRenderer.invoke('relays:get-secrets-meta', profileIds),
   setSecret: (profileId, apiKey) => ipcRenderer.invoke('relays:set-secret', { profileId, apiKey }),
   testConnection: (input) => ipcRenderer.invoke('relays:test-connection', input),
-  fetchModels: (input) => ipcRenderer.invoke('relays:fetch-models', input)
+  fetchModels: (input) => ipcRenderer.invoke('relays:fetch-models', input),
+  getUsageSummary: (filter) => ipcRenderer.invoke('relays:get-usage-summary', filter),
+  clearUsageStats: () => ipcRenderer.invoke('relays:clear-usage-stats')
 }

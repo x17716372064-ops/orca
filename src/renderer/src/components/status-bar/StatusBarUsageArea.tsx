@@ -31,6 +31,7 @@ import {
 } from './composition/status-bar-usage-collapse'
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
+import { StatusBarRelayUsageChip } from './usage/StatusBarRelayUsageChip'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 import { isOwnerNotSetUpPlaceholder } from './usage/owner-usage-rate-limits'
 
@@ -280,6 +281,7 @@ export function StatusBarUsageArea({
             </TooltipContent>
           </Tooltip>
         )}
+        <StatusBarRelayUsageChip onOpenStats={handleUsageDetails} />
       </div>
       {hasVisibleUsageMeters ? (
         // Why: every chip in every form, never shown and never changed by the layout choice.

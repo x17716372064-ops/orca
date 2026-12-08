@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BarChart3, Bot, Check, ChevronDown, Clock, GitPullRequest } from 'lucide-react'
+import { Activity, BarChart3, Bot, Check, ChevronDown, Clock, GitPullRequest } from 'lucide-react'
 import { useAppStore } from '../../store'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
@@ -7,6 +7,7 @@ import { CodexUsagePane } from './CodexUsagePane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
+import { RelayUsagePane } from './RelayUsagePane'
 import { UsageOverviewPane } from './UsageOverviewPane'
 import {
   StatsHostCaption,
@@ -67,13 +68,19 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'relay' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
     id: 'overview',
     get label() {
       return translate('auto.components.stats.StatsPane.b2cf4310ce', 'Overview')
+    }
+  },
+  {
+    id: 'relay',
+    get label() {
+      return '全渠道用量（官方+中转）'
     }
   },
   {
@@ -111,6 +118,9 @@ const USAGE_ANALYTICS_OPTIONS = [
 function UsageAnalyticsOptionIcon({ tab }: { tab: UsageTab }): React.JSX.Element {
   if (tab === 'overview') {
     return <BarChart3 className="size-3.5 text-muted-foreground" />
+  }
+  if (tab === 'relay') {
+    return <Activity className="size-3.5 text-muted-foreground" />
   }
   return <AgentIcon agent={tab} size={14} />
 }
@@ -259,6 +269,8 @@ function StatsPaneContent({
             <StatsHostTooOldNotice name={hostName} />
           ) : activeUsageTab === 'overview' ? (
             <UsageOverviewPane />
+          ) : activeUsageTab === 'relay' ? (
+            <RelayUsagePane />
           ) : activeUsageTab === 'claude' ? (
             <ClaudeUsagePane />
           ) : activeUsageTab === 'codex' ? (

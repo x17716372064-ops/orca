@@ -37,6 +37,7 @@ export type AgentRelayBinding = {
   enabled: boolean
   profileId: string | null
   modelOverride?: string
+  coexistWithOfficial?: boolean
   envOverrides: Record<string, string>
   argsOverride: string[]
 }
@@ -53,6 +54,7 @@ export type ScopeRelayOverride = {
   mode: RelayOverrideMode
   profileId: string | null
   modelOverride?: string
+  coexistWithOfficial?: boolean
   envOverrides: Record<string, string>
   argsOverride: string[]
   enabled: boolean

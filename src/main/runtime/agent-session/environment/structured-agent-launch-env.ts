@@ -40,7 +40,8 @@ export function structuredAgentLaunchEnv(
   settings: Partial<StructuredAgentLaunchEnvSettings>,
   accountEnv: Readonly<Record<string, string>>,
   platform: NodeJS.Platform = process.platform,
-  workspaceId?: string | null
+  workspaceId?: string | null,
+  selectedModel?: string | null
 ): Record<string, string> {
   const agentEnv = isTuiAgent(agent) ? resolveTuiAgentLaunchEnv(agent, settings) : {}
   let projectId: string | null = null
@@ -55,7 +56,8 @@ export function structuredAgentLaunchEnv(
   const resolvedRelay = resolveRelayConfigForLaunch(settings.thirdPartyRelays, {
     agentId: agent,
     workspaceId: workspaceId ?? null,
-    projectId
+    projectId,
+    selectedModel: selectedModel ?? null
   })
   const relayEnv =
     resolvedRelay.shouldInject && resolvedRelay.profile

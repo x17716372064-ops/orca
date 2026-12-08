@@ -138,7 +138,7 @@ describe('third-party relay env builder', () => {
     ).toBe(false)
   })
 
-  it('supports dsh agent id, legacy deepseek binding fallback, and ensures DEEPSEEK_* env', () => {
+  it('supports dsh agent id, legacy deepseek binding fallback, and keeps global DEEPSEEK_* clean for coexistence', () => {
     const config = createDefaultThirdPartyRelayConfig()
     config.profiles = [
       makeProfile({
@@ -165,13 +165,7 @@ describe('third-party relay env builder', () => {
     expect(resolved.profile?.id).toBe('p-coco')
 
     const injection = buildRelayLaunchInjection(resolved, 'sk-coco-123', 'dsh', 'dsh')
-    expect(injection.env).toEqual({
-      ANTHROPIC_BASE_URL: 'https://coco.relay.test',
-      ANTHROPIC_AUTH_TOKEN: 'sk-coco-123',
-      ANTHROPIC_MODEL: 'deepseek-v4.1-flash-1017',
-      DEEPSEEK_BASE_URL: 'https://coco.relay.test',
-      DEEPSEEK_API_KEY: 'sk-coco-123'
-    })
+    expect(injection.env).toEqual({})
 
     const merged = mergeThirdPartyRelayModelCatalog({ origin: 'unknown' }, config, {
       agentId: 'dsh'

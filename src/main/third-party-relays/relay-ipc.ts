@@ -1,8 +1,10 @@
 import { ipcMain } from 'electron'
 import type { RelayProbeInput } from '../../shared/third-party-relays/relay-types'
+import type { RelayUsageFilter } from '../../shared/third-party-relays/relay-usage-types'
 import { isTrustedUIRenderer } from '../ipc/ui'
 import { probeRelayModels, testRelayConnection } from './relay-probe'
 import { getRelaySecret, getRelaySecretsMeta, setRelaySecret } from './relay-secret-store'
+import { clearRelayUsageStats, getRelayUsageSummary } from './relay-usage-store'
 
 async function resolveProbeApiKey(input: RelayProbeInput): Promise<string | null> {
   if (input.apiKey && input.apiKey.trim()) {
@@ -63,5 +65,20 @@ export function registerThirdPartyRelayHandlers(): void {
       authMode: input.authMode,
       apiKey
     })
+  })
+
+  ipcMain.handle('relays:get-usage-summary', async (event, filter?: RelayUsageFilter) => {
+    if (!isTrustedUIRenderer(event.sender)) {
+      return getRelayUsageSummary({ period: 'today' })
+    }
+    return getRelayUsageSummary(filter)
+  })
+
+  ipcMain.handle('relays:clear-usage-stats', async (event) => {
+    if (!isTrustedUIRenderer(event.sender)) {
+      return { ok: false }
+    }
+    clearRelayUsageStats()
+    return { ok: true }
   })
 }

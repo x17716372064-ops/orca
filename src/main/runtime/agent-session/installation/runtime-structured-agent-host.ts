@@ -86,14 +86,16 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   protected structuredAgentLaunchEnv(
     agent: StructuredAgentId,
     settings: Partial<StructuredAgentLaunchEnvSettings>,
-    workspaceId?: string | null
+    workspaceId?: string | null,
+    selectedModel?: string | null
   ) {
     return structuredAgentLaunchEnv(
       agent,
       settings,
       this.accounts.hostLaunchEnvFor(agent),
       process.platform,
-      workspaceId
+      workspaceId,
+      selectedModel
     )
   }
 

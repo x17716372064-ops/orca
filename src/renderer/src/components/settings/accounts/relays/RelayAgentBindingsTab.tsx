@@ -160,15 +160,36 @@ export function RelayAgentBindingsTab({
               )}
             </div>
 
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
+              {agentId !== 'dsh' ? (
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Switch
+                    checked={Boolean(binding.coexistWithOfficial)}
+                    onCheckedChange={(checked) => {
+                      void onUpdateBinding(agentId, { coexistWithOfficial: checked })
+                    }}
+                  />
+                  <span>共存模式：仅选中转模型时走中转（官方模型直连官方）</span>
+                </label>
+              ) : (
+                <span className="text-[11px] text-muted-foreground">
+                  dsh 已原生支持官方模型与 orca-relay 中转模型同会话共存
+                </span>
+              )}
               <button
                 type="button"
-                className="text-xs text-muted-foreground hover:text-foreground"
+                className="shrink-0 text-xs text-muted-foreground hover:text-foreground"
                 onClick={() => setExpandedAgentId(isExpanded ? null : agentId)}
               >
                 {isExpanded ? '收起专属环境变量 ▲' : '配置专属环境变量 ▼'}
               </button>
             </div>
+            {agentId === 'codex' && binding.enabled ? (
+              <p className="text-[11px] text-muted-foreground">
+                提示：Codex CLI 使用 /v1/responses 协议，请确认所选中转通道已开启 Responses API
+                兼容（如新版 NewAPI / OneAPI）。
+              </p>
+            ) : null}
 
             {isExpanded ? (
               <div className="space-y-2 border-t pt-2">

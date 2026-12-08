@@ -28,6 +28,7 @@ import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identi
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
+import { registerStructuredSessionRelayAttribution } from '../../../third-party-relays/relay-usage-store'
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 
 type CreateSupportOptions = { requireInstalledChatProgram?: boolean }
@@ -165,13 +166,18 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     }
     await this.accounts.prepareHostAgentLaunch(input.agent)
     const settings = this.requireStore().getSettings()
-    const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings, input.worktree)
     const options = structuredLaunchSeedOptions(
       {
         ...settings,
         agentLaunchChoices: input.resumeFrom ? undefined : settings.agentLaunchChoices
       },
       input.agent
+    )
+    const launchEnv = this.structuredAgentLaunchEnv(
+      input.agent,
+      settings,
+      input.worktree,
+      options?.model ?? null
     )
     const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
     const definition = this.requireRegisteredStructuredAgent(input.agent)
@@ -218,6 +224,13 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             workspaceCwd: workspaceCwd
           })
         : null
+    registerStructuredSessionRelayAttribution({
+      sessionId: input.envelope.sessionId,
+      agent: input.agent,
+      thirdPartyRelays: 'thirdPartyRelays' in settings ? settings.thirdPartyRelays : undefined,
+      workspaceId: location.workspaceId,
+      selectedModel: options?.model ?? null
+    })
     return {
       envelope: {
         sessionId: input.envelope.sessionId,
