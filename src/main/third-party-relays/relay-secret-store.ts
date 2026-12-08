@@ -9,9 +9,23 @@ import type { Store } from '../persistence/loading-store/store'
 const ENVELOPE_PREFIX = 'orca-relay-v1:'
 
 let activeStore: Store | null = null
+let cachedSecretMap: Record<string, string> = {}
 
 export function setThirdPartyRelayStore(store: Store): void {
   activeStore = store
+  void preloadRelaySecretsCache()
+}
+
+export async function preloadRelaySecretsCache(): Promise<void> {
+  try {
+    cachedSecretMap = await readSecretMap()
+  } catch {
+    cachedSecretMap = {}
+  }
+}
+
+export function getCachedRelaySecret(profileId: string): string | null {
+  return cachedSecretMap[profileId] ?? null
 }
 
 export function getThirdPartyRelayStore(): Store | null {
@@ -99,6 +113,7 @@ async function writeSecretMap(map: Record<string, string>): Promise<void> {
 
 export async function getRelaySecret(profileId: string): Promise<string | null> {
   const map = await readSecretMap()
+  cachedSecretMap = map
   return map[profileId] ?? null
 }
 
@@ -109,6 +124,7 @@ export async function setRelaySecret(profileId: string, apiKey: string | null): 
   } else {
     map[profileId] = apiKey.trim()
   }
+  cachedSecretMap = map
   await writeSecretMap(map)
 }
 

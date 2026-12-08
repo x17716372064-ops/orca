@@ -119,7 +119,8 @@ export const HOST_MODEL_CATALOG_ACCOUNT_SETTINGS = [
   'activeClaudeManagedAccountIdsByRuntime',
   'claudeManagedAccounts',
   'agentDefaultEnv',
-  'agentCmdOverrides'
+  'agentCmdOverrides',
+  'thirdPartyRelays'
 ] as const satisfies readonly (keyof GlobalSettings)[]
 
 /** A host that advertises saved-only reads answers every agent without starting its CLI. */

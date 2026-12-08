@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Globe, Layers, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/tabs'
@@ -112,6 +113,7 @@ export function ThirdPartyRelaysSection({
 
   const saveConfig = async (nextConfig: ThirdPartyRelayConfig): Promise<void> => {
     await updateSettings({ thirdPartyRelays: nextConfig })
+    forgetHostModelCatalogSnapshots({ kind: 'local' })
   }
 
   const handleSaveRelay = async (

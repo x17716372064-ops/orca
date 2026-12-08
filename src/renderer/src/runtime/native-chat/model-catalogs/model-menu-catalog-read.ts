@@ -2,6 +2,7 @@ import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '../requests/structured-agent-session-call'
 import { modelMenuRequestContext, subscribeModelMenuInvalidation } from './model-menu-invalidation'
+import { withThirdPartyRelayModels } from '@/components/settings/accounts/relays/apply-relay-model-catalog'
 
 export type ModelMenuReadScope = {
   target: RuntimeClientTarget
@@ -86,7 +87,9 @@ export async function readModelMenuCatalog(
   signal.addEventListener('abort', withdraw, { once: true })
   try {
     const answer = await current.completion
-    return current.live && !signal.aborted ? answer : undefined
+    return current.live && !signal.aborted
+      ? withThirdPartyRelayModels(answer, scope.agent, scope.worktree)
+      : undefined
   } catch (error) {
     if (current.live && !signal.aborted) {
       throw error

@@ -16,6 +16,7 @@ import { parseStructuredLaunchSeedOptions } from '../../../../shared/native-chat
 import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { withThirdPartyRelayModels } from '@/components/settings/accounts/relays/apply-relay-model-catalog'
 
 export function agentPickerModelCatalogReads(
   input: Omit<ModelMenuReadScope, 'agent' | 'target'> & {
@@ -32,26 +33,34 @@ export function agentPickerModelCatalogReads(
       relist = false
     ) =>
       cliDiscoveryRuntime && agentPickerListsCliModels(entry)
-        ? readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime)
+        ? withThirdPartyRelayModels(
+            await readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime),
+            entry.agent,
+            input.worktree
+          )
         : !target
           ? undefined
           : entry.agent === 'antigravity'
-            ? callStructuredAgentSession<AgentSessionModelCatalogResult>(
-                target,
-                'agentSession.modelCatalog',
-                {
-                  ...(input.worktree ? { worktree: input.worktree } : {}),
-                  agent: entry.agent,
-                  ...(waitForListing ? { waitForListing } : {}),
-                  // The catalog this read answers from, on its host, lists again.
-                  ...(relist &&
-                  (await structuredAgentSessionHostSupports(
-                    target,
-                    AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY
-                  ))
-                    ? { relist: true }
-                    : {})
-                }
+            ? withThirdPartyRelayModels(
+                await callStructuredAgentSession<AgentSessionModelCatalogResult>(
+                  target,
+                  'agentSession.modelCatalog',
+                  {
+                    ...(input.worktree ? { worktree: input.worktree } : {}),
+                    agent: entry.agent,
+                    ...(waitForListing ? { waitForListing } : {}),
+                    // The catalog this read answers from, on its host, lists again.
+                    ...(relist &&
+                    (await structuredAgentSessionHostSupports(
+                      target,
+                      AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY
+                    ))
+                      ? { relist: true }
+                      : {})
+                  }
+                ),
+                entry.agent,
+                input.worktree
               )
             : readModelMenuCatalog(
                 { ...input, target, agent: entry.agent },

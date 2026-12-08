@@ -3,10 +3,15 @@ import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-co
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import {
+  buildRelayLaunchInjection,
+  resolveRelayConfigForLaunch
+} from '../../../../shared/third-party-relays/relay-env-builder'
+import { getCachedRelaySecret } from '../../../third-party-relays/relay-secret-store'
 
 export type StructuredAgentLaunchEnvSettings = Pick<
   GlobalSettings,
-  'agentDefaultEnv' | 'httpProxyUrl' | 'httpProxyBypassRules'
+  'agentDefaultEnv' | 'httpProxyUrl' | 'httpProxyBypassRules' | 'thirdPartyRelays'
 >
 
 /** The configured proxy minus every spelling of a variable an override sets; proxy readers prefer
@@ -34,15 +39,28 @@ export function structuredAgentLaunchEnv(
   platform: NodeJS.Platform = process.platform
 ): Record<string, string> {
   const agentEnv = isTuiAgent(agent) ? resolveTuiAgentLaunchEnv(agent, settings) : {}
-  return overlayEnvironmentVariables(
+  const resolvedRelay = resolveRelayConfigForLaunch(settings.thirdPartyRelays, { agentId: agent })
+  const relayEnv =
+    resolvedRelay.shouldInject && resolvedRelay.profile
+      ? buildRelayLaunchInjection(
+          resolvedRelay,
+          getCachedRelaySecret(resolvedRelay.profile.id),
+          agent,
+          agent
+        ).env
+      : {}
+  const baseEnv = overlayEnvironmentVariables(
     overlayEnvironmentVariables(
-      configuredProxyEnvUnder(settings, [agentEnv, accountEnv]),
+      configuredProxyEnvUnder(settings, [agentEnv, accountEnv, relayEnv]),
       agentEnv,
       platform
     ),
     accountEnv,
     platform
   )
+  return Object.keys(relayEnv).length > 0
+    ? overlayEnvironmentVariables(baseEnv, relayEnv, platform)
+    : baseEnv
 }
 
 /** The same overlay for a launch that has no account binding yet. */

@@ -22,6 +22,7 @@ import {
   readAgentPickerCliModelCatalog
 } from '../agent-launch-picker-cli-model-catalog'
 import { resolveWorktreeModelDiscoveryRuntime } from '../../native-chat/session/options/catalog/native-chat-session-option-discovery'
+import { withThirdPartyRelayModels } from '../../settings/accounts/relays/apply-relay-model-catalog'
 
 const SETTINGS_LAUNCH = { newLaunch: true, seedsModel: true }
 
@@ -78,14 +79,16 @@ export function useAgentSettingsModelCatalog(
         : null
     // Not recorded in the new-chat snapshot: an account answer there would drop newer workspace answers.
     // Old hosts refuse waitForListing, so wait only once the host says a listing is running.
-    const fetchCatalog = (wait: boolean): Promise<AgentSessionModelCatalogResult> =>
-      cliRuntime
-        ? readAgentPickerCliModelCatalog(agent, cliRuntime)
-        : callStructuredAgentSession<AgentSessionModelCatalogResult>(
+    const fetchCatalog = async (wait: boolean): Promise<AgentSessionModelCatalogResult> => {
+      const raw = cliRuntime
+        ? await readAgentPickerCliModelCatalog(agent, cliRuntime)
+        : await callStructuredAgentSession<AgentSessionModelCatalogResult>(
             readTarget,
             'agentSession.modelCatalog',
             wait ? { agent, waitForListing: true } : { agent }
           )
+      return withThirdPartyRelayModels(raw, agent) ?? raw
+    }
     const read = (wait: boolean): void => {
       void fetchCatalog(wait)
         .then((catalog) => {
