@@ -19,6 +19,7 @@ import {
   writeOpenCodeInstructionsConfigDir
 } from '../../opencode/opencode-instructions-config-dir'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { writeDshRelayPatchInFolder } from '../../dsh/dsh-relay-patch'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
@@ -266,7 +267,7 @@ export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, 
 
 // DSH mounts standing instructions via a per-launch Cordis `--patch` plugin without modifying
 // workspace files; `interpolate: false` keeps `{{...}}` text literal (checked live on 0.2.2-rc.5).
-export const deliverDshInstructions = givenEachStart(async ({ text, emptyFolder }) => {
+export const deliverDshInstructions = givenEachStart(async ({ text, env, emptyFolder }) => {
   const dir = await emptyFolder()
   const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
   try {
@@ -276,7 +277,14 @@ export const deliverDshInstructions = givenEachStart(async ({ text, emptyFolder 
     const patch = JSON.stringify([{ insert: [{ id: 'orca-instructions', name: pluginPath }] }])
     await writeFile(pluginPath, plugin, { mode: 0o600 })
     await writeFile(patchPath, patch, { mode: 0o600 })
-    return { args: ['--patch', patchPath], release }
+
+    const relayPatch = await writeDshRelayPatchInFolder(dir, env)
+    const args = ['--patch', patchPath, ...(relayPatch ? ['--patch', relayPatch.patchPath] : [])]
+    return {
+      args,
+      ...(relayPatch && Object.keys(relayPatch.env).length > 0 ? { env: relayPatch.env } : {}),
+      release
+    }
   } catch (error: unknown) {
     await release()
     throw error

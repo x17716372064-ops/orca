@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
+import { writeDshRelayPatchInFolder } from './dsh-relay-patch'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
 import { deliverDshInstructions } from '../acp/launch/acp-instructions'
@@ -72,7 +73,8 @@ async function dshListingSessionFolderArgs(folder: string, args: string[]): Prom
     { id: 'session-query-sqlite', disabled: true }
   ])
   await writeFile(patchPath, patch, { mode: 0o600 })
-  return [...args, '--patch', patchPath]
+  const relayPatch = await writeDshRelayPatchInFolder(folder, {})
+  return [...args, '--patch', patchPath, ...(relayPatch ? ['--patch', relayPatch.patchPath] : [])]
 }
 
 const DSH_PERMISSION_MODE_ENV = 'DSH_PERMISSION_MODE'
