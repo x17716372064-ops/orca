@@ -103,7 +103,8 @@ export function useAgentSettingsModelCatalog(
         // Why not the snapshot: an unanswered read can't vouch for an older list.
         .catch(() => {
           if (!stale) {
-            setAnswer({ key, accountSettings, generation, catalog: undefined })
+            const fallback = withThirdPartyRelayModels({ origin: 'unknown' }, agent)
+            setAnswer({ key, accountSettings, generation, catalog: fallback })
           }
         })
     }

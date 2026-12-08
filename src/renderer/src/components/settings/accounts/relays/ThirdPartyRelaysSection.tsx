@@ -254,6 +254,16 @@ export function ThirdPartyRelaysSection({
                             {profile.cachedModels.length} 个模型
                           </Badge>
                         ) : null}
+                        {profile.lastTest ? (
+                          <Badge
+                            variant={profile.lastTest.ok ? 'secondary' : 'destructive'}
+                            className="text-[10px]"
+                          >
+                            {profile.lastTest.ok
+                              ? `连通 ${profile.lastTest.latencyMs}ms`
+                              : '连接异常'}
+                          </Badge>
+                        ) : null}
                       </div>
                       <div className="text-xs text-muted-foreground truncate">
                         {profile.baseUrl} · {meta?.hasKey ? `密钥: ${meta.keyHint}` : '未设置密钥'}

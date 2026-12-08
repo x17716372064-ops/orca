@@ -1,5 +1,7 @@
 import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { isChromiumCrashpadPipeNameKey } from '../pty/shell-startup/chromium-crashpad-pipe-env'
+import { resolveRelayConfigForLaunch } from '../../shared/third-party-relays/relay-env-builder'
+import { getThirdPartyRelayStore } from '../third-party-relays/relay-secret-store'
 
 // The credentials each saved account type reads from the launch environment.
 const AUTH_ENVIRONMENT_KEYS: Partial<
@@ -23,7 +25,15 @@ export function scrubAntigravityAcpEnvironment(
   inherited: NodeJS.ProcessEnv,
   chatAuth?: AntigravityChatAuthConfig
 ): string[] {
-  const kept = chatAuth ? AUTH_ENVIRONMENT_KEYS[chatAuth.method] : undefined
+  const relayActive = resolveRelayConfigForLaunch(
+    getThirdPartyRelayStore()?.getSettings().thirdPartyRelays,
+    { agentId: 'antigravity' }
+  ).shouldInject
+  const kept = chatAuth
+    ? AUTH_ENVIRONMENT_KEYS[chatAuth.method]
+    : relayActive
+      ? AUTH_ENVIRONMENT_KEYS['gemini-api-key']
+      : undefined
   const removed = [...new Set([...Object.keys(env), ...Object.keys(inherited)])].filter((key) => {
     const normalized = process.platform === 'win32' ? key.toUpperCase() : key
     return (

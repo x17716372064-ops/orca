@@ -179,6 +179,78 @@ describe('third-party relay env builder', () => {
     expect(merged?.origin).toBe('probe')
     if (merged && merged.origin !== 'unknown') {
       expect(merged.models[0]?.id).toBe('deepseek-v4.1-flash-1017')
+      expect(merged.models[0]?.efforts.map((e) => e.value)).toEqual([
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max'
+      ])
+      expect(merged.models[0]?.defaultEffort).toBe('high')
+    }
+  })
+
+  it('injects grok XAI_* and kimi KIMI_* variables and codex/claude effort levels', () => {
+    const config = createDefaultThirdPartyRelayConfig()
+    config.profiles = [
+      makeProfile({
+        id: 'p-grok',
+        name: 'GrokRelay',
+        protocol: 'openai',
+        baseUrl: 'https://grok.relay.test',
+        authMode: 'openai-api-key',
+        cachedModels: ['grok-4']
+      }),
+      makeProfile({
+        id: 'p-kimi',
+        name: 'KimiRelay',
+        protocol: 'openai',
+        baseUrl: 'https://kimi.relay.test',
+        authMode: 'openai-api-key',
+        cachedModels: ['kimi-k2']
+      }),
+      makeProfile({
+        id: 'p-codex',
+        name: 'CodexRelay',
+        protocol: 'openai',
+        baseUrl: 'https://codex.relay.test',
+        authMode: 'openai-api-key',
+        cachedModels: ['gpt-5-codex']
+      })
+    ]
+    config.bindings.grok = { ...config.bindings.grok, enabled: true, profileId: 'p-grok' }
+    config.bindings.kimi = { ...config.bindings.kimi, enabled: true, profileId: 'p-kimi' }
+    config.bindings.codex = { ...config.bindings.codex, enabled: true, profileId: 'p-codex' }
+
+    const grokEnv = buildRelayLaunchInjection(
+      resolveRelayConfigForLaunch(config, { agentId: 'grok' }),
+      'sk-grok',
+      'grok',
+      'grok'
+    ).env
+    expect(grokEnv.XAI_API_KEY).toBe('sk-grok')
+    expect(grokEnv.XAI_BASE_URL).toBe('https://grok.relay.test')
+
+    const kimiEnv = buildRelayLaunchInjection(
+      resolveRelayConfigForLaunch(config, { agentId: 'kimi' }),
+      'sk-kimi',
+      'kimi',
+      'kimi'
+    ).env
+    expect(kimiEnv.KIMI_API_KEY).toBe('sk-kimi')
+    expect(kimiEnv.KIMI_CODE_BASE_URL).toBe('https://kimi.relay.test')
+
+    const codexCatalog = mergeThirdPartyRelayModelCatalog({ origin: 'unknown' }, config, {
+      agentId: 'codex'
+    })
+    if (codexCatalog && codexCatalog.origin !== 'unknown') {
+      expect(codexCatalog.models[0]?.efforts.map((e) => e.value)).toEqual([
+        'low',
+        'medium',
+        'high',
+        'xhigh'
+      ])
+      expect(codexCatalog.models[0]?.defaultEffort).toBe('medium')
     }
   })
 

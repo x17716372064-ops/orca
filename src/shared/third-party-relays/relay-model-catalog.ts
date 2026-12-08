@@ -1,7 +1,44 @@
-import type { AgentSessionModelCatalogResult } from '../agent-session/agent-session-wire'
+import type {
+  AgentSessionModelCatalogResult,
+  AgentSessionOptionChoice
+} from '../agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../agent-session/options/model-catalog/agent-session-model-option'
 import { resolveRelayConfigForLaunch } from './relay-env-builder'
 import type { ThirdPartyRelayConfig } from './relay-types'
+
+const EFFORT_CHOICES_EXTENDED: readonly AgentSessionOptionChoice[] = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'xhigh', label: 'Extra high' },
+  { value: 'max', label: 'Max' }
+]
+
+const EFFORT_CHOICES_CODEX: readonly AgentSessionOptionChoice[] = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'xhigh', label: 'Extra high' }
+]
+
+const EFFORT_CHOICES_STANDARD: readonly AgentSessionOptionChoice[] = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' }
+]
+
+function fallbackEffortsForAgent(agentId: string): {
+  efforts: AgentSessionOptionChoice[]
+  defaultEffort: string
+} {
+  if (agentId === 'claude' || agentId === 'claude-agent-teams' || agentId === 'dsh') {
+    return { efforts: [...EFFORT_CHOICES_EXTENDED], defaultEffort: 'high' }
+  }
+  if (agentId === 'codex') {
+    return { efforts: [...EFFORT_CHOICES_CODEX], defaultEffort: 'medium' }
+  }
+  return { efforts: [...EFFORT_CHOICES_STANDARD], defaultEffort: 'medium' }
+}
 
 export function mergeThirdPartyRelayModelCatalog(
   catalog: AgentSessionModelCatalogResult | undefined,
@@ -41,14 +78,27 @@ export function mergeThirdPartyRelayModelCatalog(
   const existingModels: AgentSessionModelOption[] =
     catalog && catalog.origin !== 'unknown' ? catalog.models : []
 
+  const templateModel = existingModels.find((item) => item.efforts.length > 0)
+  const fallbackEffort = fallbackEffortsForAgent(target.agentId)
+
   const relayOptions: AgentSessionModelOption[] = relayModelIds.map((id) => {
     const matched = existingModels.find((item) => item.id === id)
+    const efforts =
+      matched && matched.efforts.length > 0
+        ? matched.efforts
+        : templateModel
+          ? templateModel.efforts
+          : fallbackEffort.efforts
+    const defaultEffort =
+      matched?.defaultEffort ?? templateModel?.defaultEffort ?? fallbackEffort.defaultEffort
+
     return {
       id,
       label: `${id} · ${profile.name}`,
       description: matched?.description ?? `中转站: ${profile.name}`,
       isDefault: preferredDefault ? id === preferredDefault : false,
-      efforts: matched?.efforts ?? [],
+      defaultEffort,
+      efforts,
       ...(matched?.chatEfforts ? { chatEfforts: matched.chatEfforts } : {})
     }
   })

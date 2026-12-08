@@ -23,7 +23,8 @@ import type {
   RelayAuthMode,
   RelayProfile,
   RelayProtocol,
-  RelaySecretMeta
+  RelaySecretMeta,
+  RelayTestSummary
 } from '../../../../../../shared/third-party-relays/relay-types'
 
 const NONE_VALUE = '__none__'
@@ -53,6 +54,7 @@ export function RelayProfileDialog({
   const [enabled, setEnabled] = useState(true)
   const [probeBusy, setProbeBusy] = useState(false)
   const [probeStatus, setProbeStatus] = useState<{ ok: boolean; message: string } | null>(null)
+  const [latestTest, setLatestTest] = useState<RelayTestSummary | undefined>(undefined)
   const [fetchedModels, setFetchedModels] = useState<string[]>([])
 
   useEffect(() => {
@@ -60,6 +62,7 @@ export function RelayProfileDialog({
       return
     }
     setProbeStatus(null)
+    setLatestTest(editingProfile?.lastTest)
     setApiKey('')
     setClearKey(false)
     if (editingProfile) {
@@ -99,6 +102,7 @@ export function RelayProfileDialog({
         apiKey: apiKey.trim() || undefined
       })
       setProbeStatus({ ok: res.ok, message: res.message })
+      setLatestTest(res)
     } catch (error) {
       setProbeStatus({ ok: false, message: error instanceof Error ? error.message : String(error) })
     } finally {
@@ -147,7 +151,7 @@ export function RelayProfileDialog({
       extraArgs: editingProfile?.extraArgs ?? [],
       enabled,
       cachedModels: fetchedModels.length > 0 ? fetchedModels : (editingProfile?.cachedModels ?? []),
-      lastTest: editingProfile?.lastTest,
+      lastTest: latestTest ?? editingProfile?.lastTest,
       updatedAt: Date.now()
     }
     await onSave(profile, apiKey, clearKey)

@@ -92,6 +92,10 @@ export async function readModelMenuCatalog(
       : undefined
   } catch (error) {
     if (current.live && !signal.aborted) {
+      const fallback = withThirdPartyRelayModels({ origin: 'unknown' }, scope.agent, scope.worktree)
+      if (fallback) {
+        return fallback
+      }
       throw error
     }
     return undefined

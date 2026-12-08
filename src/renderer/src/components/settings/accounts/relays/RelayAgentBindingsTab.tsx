@@ -105,35 +105,47 @@ export function RelayAgentBindingsTab({
               </Select>
 
               {boundProfile && boundProfile.cachedModels.length > 0 ? (
-                <Select
-                  value={
-                    binding.modelOverride &&
-                    boundProfile.cachedModels.includes(binding.modelOverride)
-                      ? binding.modelOverride
-                      : NONE_VALUE
-                  }
-                  onValueChange={(value) => {
-                    void onUpdateBinding(agentId, {
-                      modelOverride: value === NONE_VALUE ? undefined : value
-                    })
-                  }}
-                >
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue placeholder="选择或覆盖模型..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE_VALUE}>
-                      {boundProfile.defaultModel
-                        ? `跟随默认 (${boundProfile.defaultModel})`
-                        : '使用默认模型'}
-                    </SelectItem>
-                    {boundProfile.cachedModels.map((m) => (
-                      <SelectItem key={m} value={m}>
-                        {m}
+                <div className="space-y-1.5">
+                  <Select
+                    value={
+                      binding.modelOverride &&
+                      boundProfile.cachedModels.includes(binding.modelOverride)
+                        ? binding.modelOverride
+                        : NONE_VALUE
+                    }
+                    onValueChange={(value) => {
+                      void onUpdateBinding(agentId, {
+                        modelOverride: value === NONE_VALUE ? undefined : value
+                      })
+                    }}
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue placeholder="从缓存模型快捷选择..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE_VALUE}>
+                        {boundProfile.defaultModel
+                          ? `跟随默认 (${boundProfile.defaultModel})`
+                          : '使用默认模型'}
                       </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                      {boundProfile.cachedModels.map((m) => (
+                        <SelectItem key={m} value={m}>
+                          {m}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    className="h-8 text-xs"
+                    value={binding.modelOverride ?? ''}
+                    placeholder="或手动输入模型 ID 覆盖..."
+                    onChange={(e) => {
+                      void onUpdateBinding(agentId, {
+                        modelOverride: e.target.value.trim() || undefined
+                      })
+                    }}
+                  />
+                </div>
               ) : (
                 <Input
                   className="h-8 text-xs"

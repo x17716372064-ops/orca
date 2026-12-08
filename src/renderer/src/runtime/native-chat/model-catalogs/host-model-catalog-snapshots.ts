@@ -8,6 +8,7 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '../requests/structured-agent-session-call'
 import { structuredAgentSessionHostKey } from '../host-capabilities/structured-agent-session-host-capability'
+import { withThirdPartyRelayModels } from '@/components/settings/accounts/relays/apply-relay-model-catalog'
 
 // Per host and agent; absence or an account-setting change drops them.
 const snapshots = new Map<string, HostModelCatalogSnapshot>()
@@ -27,10 +28,11 @@ export function readHostModelCatalogSnapshot(
   agent: string,
   launch: HostModelCatalogLaunch
 ): AgentSessionModelCatalogResult | undefined {
-  return selectHostModelCatalogSnapshot(
+  const base = selectHostModelCatalogSnapshot(
     snapshots.get(snapshotKey(structuredAgentSessionHostKey(target), agent)),
     launch
   )
+  return withThirdPartyRelayModels(base, agent, launch.worktree)
 }
 
 /** Keeps a host answer for the account a new chat pins; `worktree` null for a session-less read. */
