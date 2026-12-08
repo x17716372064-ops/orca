@@ -67,6 +67,8 @@ import { registerLazyRareIpcHandlers } from './lazy-rare-ipc-handlers'
 import { registerLazyAccountAndDiagnosticIpcHandlers } from './lazy-account-and-diagnostic-ipc-handlers'
 import { registerLazySecondaryIpcHandlers } from './lazy-secondary-ipc-handlers'
 import { registerLazySetupIpcHandlers } from './lazy-setup-ipc-handlers'
+import { registerThirdPartyRelayHandlers } from '../../third-party-relays/relay-ipc'
+import { setThirdPartyRelayStore } from '../../third-party-relays/relay-secret-store'
 
 let registration: Promise<void> | null = null
 
@@ -124,6 +126,8 @@ export async function registerCoreHandlers(
     registerStatsHandlers(stats)
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
+    setThirdPartyRelayStore(store)
+    registerThirdPartyRelayHandlers()
     registerLazySkillsHandlers(store, runtime)
     registerLazySkillDeleteIpcHandlers(store, runtime)
     if (automations) {

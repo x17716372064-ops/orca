@@ -51,6 +51,7 @@ import {
   AutomaticAccountSwitchingSetting,
   useAutomaticAccountSwitching
 } from './providers/AutomaticAccountSwitchingSetting'
+import { ThirdPartyRelaysSection } from './relays/ThirdPartyRelaysSection'
 
 export function AccountsPane({
   settings,
@@ -323,6 +324,20 @@ export function AccountsPane({
     matches(getAccountsLocationSearchEntries())
       ? renderAccountsLocationSection(model, t)
       : null,
+    !isWebClientLocation() &&
+    matches([
+      {
+        title: '第三方 API 中转 Third-Party Relays',
+        description: 'Anthropic OpenAI Gemini DeepSeek Base URL API Key',
+        keywords: ['relay', 'proxy', 'deepseek', 'base url', '中转']
+      }
+    ]) ? (
+      <ThirdPartyRelaysSection
+        key="third-party-relays"
+        settings={settings}
+        updateSettings={updateSettings}
+      />
+    ) : null,
     claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
     codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
     matches(getAccountsAntigravitySearchEntries()) ? (

@@ -1,0 +1,67 @@
+import { ipcMain } from 'electron'
+import type { RelayProbeInput } from '../../shared/third-party-relays/relay-types'
+import { isTrustedUIRenderer } from '../ipc/ui'
+import { probeRelayModels, testRelayConnection } from './relay-probe'
+import { getRelaySecret, getRelaySecretsMeta, setRelaySecret } from './relay-secret-store'
+
+async function resolveProbeApiKey(input: RelayProbeInput): Promise<string | null> {
+  if (input.apiKey && input.apiKey.trim()) {
+    return input.apiKey.trim()
+  }
+  if (input.profileId) {
+    return getRelaySecret(input.profileId)
+  }
+  return null
+}
+
+export function registerThirdPartyRelayHandlers(): void {
+  ipcMain.handle('relays:get-secrets-meta', async (event, profileIds: string[]) => {
+    if (!isTrustedUIRenderer(event.sender)) {
+      return {}
+    }
+    if (!Array.isArray(profileIds)) {
+      return {}
+    }
+    return getRelaySecretsMeta(profileIds.filter((id) => typeof id === 'string'))
+  })
+
+  ipcMain.handle(
+    'relays:set-secret',
+    async (event, payload: { profileId: string; apiKey: string | null }) => {
+      if (!isTrustedUIRenderer(event.sender)) {
+        return { ok: false }
+      }
+      if (!payload || typeof payload.profileId !== 'string' || !payload.profileId.trim()) {
+        return { ok: false }
+      }
+      await setRelaySecret(payload.profileId.trim(), payload.apiKey)
+      return { ok: true }
+    }
+  )
+
+  ipcMain.handle('relays:test-connection', async (event, input: RelayProbeInput) => {
+    if (!isTrustedUIRenderer(event.sender)) {
+      return { ok: false, latencyMs: 0, message: 'Untrusted caller', testedAt: Date.now() }
+    }
+    const apiKey = await resolveProbeApiKey(input)
+    return testRelayConnection({
+      protocol: input.protocol,
+      baseUrl: input.baseUrl,
+      authMode: input.authMode,
+      apiKey
+    })
+  })
+
+  ipcMain.handle('relays:fetch-models', async (event, input: RelayProbeInput) => {
+    if (!isTrustedUIRenderer(event.sender)) {
+      return { ok: false, latencyMs: 0, models: [], message: 'Untrusted caller' }
+    }
+    const apiKey = await resolveProbeApiKey(input)
+    return probeRelayModels({
+      protocol: input.protocol,
+      baseUrl: input.baseUrl,
+      authMode: input.authMode,
+      apiKey
+    })
+  })
+}

@@ -1,0 +1,21 @@
+import { ipcRenderer } from 'electron'
+import type {
+  RelayFetchModelsResult,
+  RelayProbeInput,
+  RelaySecretMeta,
+  RelayTestSummary
+} from '../../shared/third-party-relays/relay-types'
+
+export type ThirdPartyRelaysApi = {
+  getSecretsMeta: (profileIds: string[]) => Promise<Record<string, RelaySecretMeta>>
+  setSecret: (profileId: string, apiKey: string | null) => Promise<{ ok: boolean }>
+  testConnection: (input: RelayProbeInput) => Promise<RelayTestSummary>
+  fetchModels: (input: RelayProbeInput) => Promise<RelayFetchModelsResult>
+}
+
+export const thirdPartyRelaysApi: ThirdPartyRelaysApi = {
+  getSecretsMeta: (profileIds) => ipcRenderer.invoke('relays:get-secrets-meta', profileIds),
+  setSecret: (profileId, apiKey) => ipcRenderer.invoke('relays:set-secret', { profileId, apiKey }),
+  testConnection: (input) => ipcRenderer.invoke('relays:test-connection', input),
+  fetchModels: (input) => ipcRenderer.invoke('relays:fetch-models', input)
+}
