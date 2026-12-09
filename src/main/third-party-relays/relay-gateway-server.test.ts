@@ -7,6 +7,10 @@ import {
   stopRelayGatewayForTest,
   updateGatewaySessionRoute
 } from './relay-gateway-server'
+import {
+  clearOfficialCooldownsForTest,
+  setOfficialUpstreamOverridesForTest
+} from './relay-gateway-failover'
 import type { RelayProfile } from '../../shared/third-party-relays/relay-types'
 
 function startMockUpstream(): Promise<{
@@ -116,6 +120,164 @@ describe('relay gateway server', () => {
     } finally {
       await upA.close()
       await upB.close()
+    }
+  })
+
+  it('auto-fallbacks on official 429, preserves regular 400 errors, and recovers with thinking strip', async () => {
+    const officialRequests: { headers: http.IncomingHttpHeaders; body: string }[] = []
+    let officialMode: '429' | '400-regular' | '400-sig-then-ok' | 'sse-limit' = '429'
+
+    const officialSrv = await new Promise<{ url: string; close: () => Promise<void> }>(
+      (resolve) => {
+        const srv = http.createServer((req, res) => {
+          const chunks: Buffer[] = []
+          req.on('data', (c: Buffer) => chunks.push(c))
+          req.on('end', () => {
+            const body = Buffer.concat(chunks).toString('utf8')
+            officialRequests.push({ headers: req.headers, body })
+            if (officialMode === '429') {
+              res.writeHead(429, { 'content-type': 'application/json', 'retry-after': '1' })
+              res.end(JSON.stringify({ error: { type: 'rate_limit_error' } }))
+              return
+            }
+            if (officialMode === '400-regular') {
+              res.writeHead(400, { 'content-type': 'application/json' })
+              res.end(JSON.stringify({ error: { message: 'bad param' } }))
+              return
+            }
+            if (officialMode === 'sse-limit') {
+              res.writeHead(200, { 'content-type': 'text/event-stream' })
+              res.end(
+                'event: error\ndata: {"type":"error","error":{"type":"rate_limit_error"}}\n\n'
+              )
+              return
+            }
+            const parsed = JSON.parse(body) as { thinking?: unknown }
+            if (parsed.thinking) {
+              res.writeHead(400, { 'content-type': 'application/json' })
+              res.end(
+                JSON.stringify({ error: { message: 'Invalid `signature` in `thinking` block' } })
+              )
+              return
+            }
+            res.writeHead(200, { 'content-type': 'application/json' })
+            res.end(JSON.stringify({ ok: true, from: 'official-recovered' }))
+          })
+        })
+        srv.listen(0, '127.0.0.1', () => {
+          const p = (srv.address() as AddressInfo).port
+          resolve({
+            url: `http://127.0.0.1:${p}`,
+            close: () => new Promise<void>((r) => srv.close(() => r()))
+          })
+        })
+      }
+    )
+
+    const relayUp = await startMockUpstream()
+    try {
+      setOfficialUpstreamOverridesForTest({ anthropic: officialSrv.url })
+      const port = await ensureRelayGatewayPort()
+      const relayProfile: RelayProfile = {
+        id: 'p-fallback',
+        name: 'Fallback Relay',
+        protocol: 'anthropic',
+        baseUrl: relayUp.url,
+        authMode: 'anthropic-token',
+        extraEnv: {},
+        extraArgs: [],
+        enabled: true,
+        cachedModels: ['claude-sonnet-4-6-relay'],
+        defaultModel: 'claude-sonnet-4-6-relay',
+        updatedAt: 1
+      }
+
+      registerGatewayRoute(
+        'sess-failover',
+        {
+          agentId: 'claude',
+          protocol: 'anthropic',
+          activeProfileId: null,
+          autoFallbackToRelay: true,
+          fallbackProfileId: 'p-fallback',
+          profiles: [relayProfile]
+        },
+        'sess-failover'
+      )
+
+      // 1. Official 400 regular must NOT failover and must preserve error body
+      officialMode = '400-regular'
+      const badRes = await fetch(`http://127.0.0.1:${port}/r/sess-failover/v1/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 10 })
+      })
+      expect(badRes.status).toBe(400)
+      expect(await badRes.text()).toContain('bad param')
+      expect(relayUp.requests).toHaveLength(0)
+
+      // 2. Official 429 retries seamlessly on relay & strips oauth-* beta
+      officialMode = '429'
+      const okRes = await fetch(`http://127.0.0.1:${port}/r/sess-failover/v1/messages`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: 'Bearer official-oauth-token',
+          'anthropic-beta': 'claude-code-20250219,oauth-2025-04-20'
+        },
+        body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 10 })
+      })
+      expect(okRes.status).toBe(200)
+      expect(relayUp.requests).toHaveLength(1)
+
+      // 3. During cooldown, goes directly to relay without hitting official again
+      const countBeforeCooldownReq = officialRequests.length
+      await fetch(`http://127.0.0.1:${port}/r/sess-failover/v1/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 10 })
+      })
+      expect(officialRequests.length).toBe(countBeforeCooldownReq)
+      expect(relayUp.requests).toHaveLength(2)
+
+      // 4. After cooldown expires, probes official and strips thinking signature 400 automatically
+      await new Promise((r) => setTimeout(r, 1100))
+      officialMode = '400-sig-then-ok'
+      const recoverRes = await fetch(`http://127.0.0.1:${port}/r/sess-failover/v1/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-6',
+          thinking: { type: 'enabled', budget_tokens: 1024 },
+          messages: [
+            {
+              role: 'assistant',
+              content: [
+                { type: 'thinking', thinking: 'x', signature: 'relay-sig' },
+                { type: 'text', text: 'ok' }
+              ]
+            }
+          ]
+        })
+      })
+      expect(recoverRes.status).toBe(200)
+      expect(await recoverRes.text()).toContain('official-recovered')
+
+      // 5. HTTP 200 SSE first-frame rate_limit_error also triggers seamless relay retry
+      clearOfficialCooldownsForTest()
+      setOfficialUpstreamOverridesForTest({ anthropic: officialSrv.url })
+      officialMode = 'sse-limit'
+      const sseFallbackRes = await fetch(`http://127.0.0.1:${port}/r/sess-failover/v1/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 10 })
+      })
+      expect(sseFallbackRes.status).toBe(200)
+      expect(relayUp.requests).toHaveLength(3)
+    } finally {
+      clearOfficialCooldownsForTest()
+      await officialSrv.close()
+      await relayUp.close()
     }
   })
 })

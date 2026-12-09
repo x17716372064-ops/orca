@@ -10,6 +10,20 @@ import type {
   RelayUsageSummary
 } from '../../shared/third-party-relays/relay-usage-types'
 
+export type RelayFailoverStatus = {
+  cooldowns: {
+    protocol: 'anthropic' | 'openai' | 'gemini'
+    cooldownUntil: number
+    backoffLevel: number
+  }[]
+  sessionFailovers: {
+    sessionId: string
+    agentId: string
+    profileName: string
+    officialResetsAt: number
+  }[]
+}
+
 export type ThirdPartyRelaysApi = {
   getSecretsMeta: (profileIds: string[]) => Promise<Record<string, RelaySecretMeta>>
   setSecret: (profileId: string, apiKey: string | null) => Promise<{ ok: boolean }>
@@ -24,7 +38,13 @@ export type ThirdPartyRelaysApi = {
   }) => Promise<{ ok: boolean; gatewayUpdated: boolean }>
   getSessionRoute: (
     sessionId: string
-  ) => Promise<{ profileId: string | null; modelId: string | null } | null>
+  ) => Promise<{
+    profileId: string | null
+    modelId: string | null
+    failoverActive?: boolean
+  } | null>
+  getFailoverStatus: () => Promise<RelayFailoverStatus>
+  clearOfficialCooldown: (protocol?: 'anthropic' | 'openai' | 'gemini') => Promise<{ ok: boolean }>
 }
 
 export const thirdPartyRelaysApi: ThirdPartyRelaysApi = {
@@ -35,5 +55,8 @@ export const thirdPartyRelaysApi: ThirdPartyRelaysApi = {
   getUsageSummary: (filter) => ipcRenderer.invoke('relays:get-usage-summary', filter),
   clearUsageStats: () => ipcRenderer.invoke('relays:clear-usage-stats'),
   setSessionRoute: (payload) => ipcRenderer.invoke('relays:set-session-route', payload),
-  getSessionRoute: (sessionId) => ipcRenderer.invoke('relays:get-session-route', sessionId)
+  getSessionRoute: (sessionId) => ipcRenderer.invoke('relays:get-session-route', sessionId),
+  getFailoverStatus: () => ipcRenderer.invoke('relays:get-failover-status'),
+  clearOfficialCooldown: (protocol) =>
+    ipcRenderer.invoke('relays:clear-official-cooldown', protocol)
 }

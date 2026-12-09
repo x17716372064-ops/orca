@@ -18,6 +18,7 @@ import {
   structuredAgentLaunchEnv,
   type StructuredAgentLaunchEnvSettings
 } from '../environment/structured-agent-launch-env'
+import { getThirdPartyRelayStore } from '../../../third-party-relays/relay-secret-store'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
 import type { OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController } from '../../terminal/lifecycle/pty-worktree-refresh'
@@ -26,8 +27,6 @@ import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../sess
 import type { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from '../../session-tabs/chat/structured-session-create-support'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { liveProviderAccountHomes } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-switch'
 import { OrcaRuntimeWithStartTuiIdleVisibleReadProbe } from '../../terminal/wait/terminal-wait-visible-probe'
 import {
   hostShellEnvironment,
@@ -179,56 +178,28 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     ): AutomaticSwitchAdapter => ({
       provider,
       label,
-      after: () => automaticAccountSwitchAfter(settings(), provider),
+      after: () => {
+        const cfg = getThirdPartyRelayStore()?.getSettings().thirdPartyRelays
+        return cfg?.masterEnabled && cfg.bindings?.[provider]?.autoFallbackToRelay
+          ? Math.min(automaticAccountSwitchAfter(settings(), provider), 0)
+          : automaticAccountSwitchAfter(settings(), provider)
+      },
       idle: () => this.accounts.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => stateKey(provider, now),
       switch: async (input) => {
-        const selection = this.accounts.hostAccountSelection(provider)
-        if (!selection?.accountMutationIdle()) {
-          return
-        }
-        const store = this.requireStore()
-        const [
-          { MANAGED_ACCOUNT_LANES, switchAccountAfterLimit },
-          { structuredSessionRecoveryOptions }
-        ] = await Promise.all([
-          import('../../../providers/accounts/automatic-account-switch'),
-          import('../lifecycle/structured-session-recovery-options')
-        ])
-        return switchAccountAfterLimit(
-          { ...input, provider },
-          {
-            lane: MANAGED_ACCOUNT_LANES[provider],
-            settings,
-            saveState: (patch: AccountSwitchStatePatch) => {
-              store.updateSettings?.(patch)
-            },
-            rateLimits: this.accounts.usageRateLimits(),
-            liveAccountHomes: () =>
-              liveProviderAccountHomes(getStructuredAgentSessionHost(), provider),
-            markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
-            now: Date.now,
-            launchEnv: () => ({
-              ...process.env,
-              ...this.structuredAgentLaunchEnv(provider, settings())
-            }),
-            launchHome: (record) =>
-              this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
-            transcript: async (record, env, assertCurrent) => {
-              const cache = transcripts.get(record) ?? {}
-              transcripts.set(record, cache)
-              const recovery = await structuredSessionRecoveryOptions(record, env, {
-                cache,
-                resolveWorkspacePath: async (id) =>
-                  (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
-                assertCurrent
-              })
-              return recovery.transcriptPath
-            },
-            canPrepare: selection.accountMutationIdle,
-            select: (id, beforeCommit) => selection.selectHostAccountIfIdle(id, beforeCommit)
-          }
-        )
+        const { executeManagedSwitch } = await import('./runtime-structured-managed-switch')
+        return executeManagedSwitch({
+          provider,
+          input,
+          settings,
+          accounts: this.accounts,
+          updateSettings: this.requireStore().updateSettings,
+          transcripts,
+          launchEnv: (agent, s) => this.structuredAgentLaunchEnv(agent, s),
+          launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
+          resolveWorkspacePath: async (id) =>
+            (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path
+        })
       }
     })
     const antigravityAdapter: AutomaticSwitchAdapter = {

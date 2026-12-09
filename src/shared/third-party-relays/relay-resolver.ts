@@ -1,46 +1,23 @@
-import type {
-  RelayProfile,
-  ResolvedRelayConfig,
-  ScopeRelayOverride,
-  ThirdPartyRelayConfig
-} from './relay-types'
+import type { RelayProfile, ResolvedRelayConfig, ThirdPartyRelayConfig } from './relay-types'
+import {
+  encodeRelayModelId,
+  findEnabledProfiles,
+  findMatchingOverride,
+  getBindingProfileIds,
+  normalizeModelToken,
+  parseRelayModelId,
+  profileDeclaresAnyModels,
+  profileHasModel,
+  RELAY_MODEL_PREFIX,
+  stripRelayModelPrefix
+} from './relay-resolver-helpers'
 
-export const RELAY_MODEL_PREFIX = 'orca-relay:'
-
-export function encodeRelayModelId(profileId: string, modelId: string): string {
-  return `${RELAY_MODEL_PREFIX}${profileId}:${modelId.trim()}`
-}
-
-export function parseRelayModelId(value: string): { profileId: string; modelId: string } | null {
-  const trimmed = value.trim()
-  if (!trimmed.startsWith(RELAY_MODEL_PREFIX)) {
-    return null
-  }
-  const rest = trimmed.slice(RELAY_MODEL_PREFIX.length)
-  const sep = rest.indexOf(':')
-  if (sep <= 0) {
-    return null
-  }
-  const profileId = rest.slice(0, sep).trim()
-  const modelId = rest.slice(sep + 1).trim()
-  return profileId && modelId ? { profileId, modelId } : null
-}
-
-export function stripRelayModelPrefix(value: string): string {
-  return parseRelayModelId(value)?.modelId ?? value
-}
-
-export function getBindingProfileIds(entry: {
-  profileId?: string | null
-  profileIds?: readonly string[]
-}): string[] {
-  if (Array.isArray(entry.profileIds)) {
-    return Array.from(new Set(entry.profileIds.filter((id) => typeof id === 'string' && id.trim())))
-  }
-  if (entry.profileId && entry.profileId.trim()) {
-    return [entry.profileId.trim()]
-  }
-  return []
+export {
+  encodeRelayModelId,
+  getBindingProfileIds,
+  parseRelayModelId,
+  RELAY_MODEL_PREFIX,
+  stripRelayModelPrefix
 }
 
 const AGENT_RELAY_CANDIDATES: Record<string, readonly string[]> = {
@@ -53,92 +30,26 @@ function getAgentCandidates(agentId: string): readonly string[] {
   return AGENT_RELAY_CANDIDATES[agentId] ?? [agentId]
 }
 
-function findMatchingOverride(
-  overrides: readonly ScopeRelayOverride[],
-  scopeType: 'workspace' | 'project',
-  scopeId: string | null | undefined,
-  candidates: readonly string[]
-): ScopeRelayOverride | undefined {
-  if (!scopeId) {
-    return undefined
-  }
-  const active = overrides.filter(
-    (o) => o.enabled && o.scopeType === scopeType && o.scopeId === scopeId
-  )
-  for (const candidate of candidates) {
-    const matched = active.find((o) => o.agentId === candidate)
-    if (matched) {
-      return matched
-    }
-  }
-  return active.find((o) => o.agentId === '*')
-}
-
-function findEnabledProfiles(
-  allProfiles: readonly RelayProfile[],
-  entry: { profileId?: string | null; profileIds?: readonly string[] }
-): RelayProfile[] {
-  const ids = getBindingProfileIds(entry)
-  const result: RelayProfile[] = []
-  for (const id of ids) {
-    const found = allProfiles.find((p) => p.id === id && p.enabled)
-    if (found) {
-      result.push(found)
-    }
-  }
-  return result
-}
-
-function normalizeModelToken(modelId: string): string {
-  const trimmed = stripRelayModelPrefix(modelId).trim()
-  if (trimmed.startsWith('orca-relay/')) {
-    return trimmed.slice('orca-relay/'.length).toLowerCase()
-  }
-  return trimmed.toLowerCase()
-}
-
-function profileHasModel(
-  profile: RelayProfile,
-  modelOverride: string | undefined,
-  normTarget: string
-): boolean {
-  for (const model of profile.cachedModels ?? []) {
-    if (normalizeModelToken(model) === normTarget) {
-      return true
-    }
-  }
-  if (profile.defaultModel?.trim() && normalizeModelToken(profile.defaultModel) === normTarget) {
-    return true
-  }
-  if (modelOverride?.trim() && normalizeModelToken(modelOverride) === normTarget) {
-    return true
-  }
-  return false
-}
-
-function profileDeclaresAnyModels(
-  profile: RelayProfile,
-  modelOverride: string | undefined
-): boolean {
-  return Boolean(
-    (profile.cachedModels && profile.cachedModels.length > 0) ||
-    profile.defaultModel?.trim() ||
-    modelOverride?.trim()
-  )
-}
-
 function buildMatchedResolution(
   source: 'workspace' | 'project' | 'global',
   profiles: RelayProfile[],
   entry: {
     modelOverride?: string
     coexistWithOfficial?: boolean
+    autoFallbackToRelay?: boolean
+    fallbackProfileId?: string | null
     envOverrides?: Record<string, string>
     argsOverride?: string[]
   },
   selectedModel: string | null | undefined,
   reason: string
 ): ResolvedRelayConfig {
+  const autoFallbackToRelay = Boolean(entry.autoFallbackToRelay)
+  const fallbackProfileId =
+    entry.fallbackProfileId && profiles.some((p) => p.id === entry.fallbackProfileId)
+      ? entry.fallbackProfileId
+      : (profiles[0]?.id ?? null)
+
   const parsed = selectedModel ? parseRelayModelId(selectedModel) : null
   if (parsed) {
     const exactProfile = profiles.find((p) => p.id === parsed.profileId) ?? profiles[0]
@@ -148,10 +59,27 @@ function buildMatchedResolution(
       profile: exactProfile,
       profiles,
       coexistWithOfficial: Boolean(entry.coexistWithOfficial),
+      autoFallbackToRelay,
+      fallbackProfileId,
       modelOverride: parsed.modelId,
       envOverrides: entry.envOverrides ?? {},
       argsOverride: entry.argsOverride ?? [],
       reason
+    }
+  }
+
+  if (autoFallbackToRelay) {
+    return {
+      source,
+      shouldInject: false,
+      profile: null,
+      profiles,
+      coexistWithOfficial: Boolean(entry.coexistWithOfficial),
+      autoFallbackToRelay: true,
+      fallbackProfileId,
+      envOverrides: {},
+      argsOverride: [],
+      reason: '官方优先模式：默认直连官方，额度耗尽后自动切中转'
     }
   }
 
@@ -168,6 +96,8 @@ function buildMatchedResolution(
         profile: matchingProfile,
         profiles,
         coexistWithOfficial: Boolean(entry.coexistWithOfficial),
+        autoFallbackToRelay,
+        fallbackProfileId,
         modelOverride: picked,
         envOverrides: entry.envOverrides ?? {},
         argsOverride: entry.argsOverride ?? [],
@@ -184,6 +114,8 @@ function buildMatchedResolution(
         profile: null,
         profiles,
         coexistWithOfficial: true,
+        autoFallbackToRelay,
+        fallbackProfileId,
         envOverrides: {},
         argsOverride: [],
         reason: '共存模式：所选为官方模型，直连官方'
@@ -197,6 +129,8 @@ function buildMatchedResolution(
     profile: profiles[0],
     profiles,
     coexistWithOfficial: Boolean(entry.coexistWithOfficial),
+    autoFallbackToRelay,
+    fallbackProfileId,
     modelOverride: entry.modelOverride,
     envOverrides: entry.envOverrides ?? {},
     argsOverride: entry.argsOverride ?? [],

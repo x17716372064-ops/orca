@@ -10,6 +10,12 @@ import {
   updateSessionUsageRoute
 } from './relay-usage-store'
 import { getGatewaySessionRoute, updateGatewaySessionRoute } from './relay-gateway-server'
+import {
+  clearOfficialCooldown,
+  listOfficialCooldowns,
+  type GatewayProtocol
+} from './relay-gateway-failover'
+import { listActiveSessionRelayFailovers } from './relay-session-failover'
 import { getThirdPartyRelayStore } from './relay-secret-store'
 
 async function resolveProbeApiKey(input: RelayProbeInput): Promise<string | null> {
@@ -113,6 +119,47 @@ export function registerThirdPartyRelayHandlers(): void {
       return null
     }
     const route = getGatewaySessionRoute(sessionId)
-    return route ? { profileId: route.activeProfileId, modelId: route.activeModelId ?? null } : null
+    return route
+      ? {
+          profileId: route.failoverActive
+            ? (route.failoverProfileId ?? null)
+            : route.activeProfileId,
+          modelId: route.failoverActive
+            ? (route.failoverModelId ?? null)
+            : (route.activeModelId ?? null),
+          failoverActive: Boolean(route.failoverActive)
+        }
+      : null
+  })
+
+  ipcMain.handle('relays:get-failover-status', async (event) => {
+    if (!isTrustedUIRenderer(event.sender)) {
+      return { cooldowns: [], sessionFailovers: [] }
+    }
+    const profiles = getThirdPartyRelayStore()?.getSettings().thirdPartyRelays?.profiles ?? []
+    const profileNames = new Map(profiles.map((p) => [p.id, p.name]))
+    return {
+      cooldowns: listOfficialCooldowns(),
+      sessionFailovers: listActiveSessionRelayFailovers().map((entry) => ({
+        sessionId: entry.sessionId,
+        agentId: entry.agentId,
+        profileName: profileNames.get(entry.fallbackProfileId) ?? entry.fallbackProfileId,
+        officialResetsAt: entry.officialResetsAt
+      }))
+    }
+  })
+
+  ipcMain.handle('relays:clear-official-cooldown', async (event, protocol?: GatewayProtocol) => {
+    if (!isTrustedUIRenderer(event.sender)) {
+      return { ok: false }
+    }
+    if (protocol) {
+      clearOfficialCooldown(protocol)
+    } else {
+      clearOfficialCooldown('anthropic')
+      clearOfficialCooldown('openai')
+      clearOfficialCooldown('gemini')
+    }
+    return { ok: true }
   })
 }

@@ -16,6 +16,7 @@ import {
   registerGatewayRoute,
   RELAY_GATEWAY_PLACEHOLDER_KEY
 } from '../../../third-party-relays/relay-gateway-server'
+import { getActiveSessionRelayFailover } from '../../../third-party-relays/relay-session-failover'
 
 export type StructuredAgentLaunchEnvSettings = Pick<
   GlobalSettings,
@@ -65,18 +66,36 @@ export function structuredAgentLaunchEnv(
     projectId,
     selectedModel: selectedModel ?? null
   })
+  const sessionFailover =
+    resolvedRelay.autoFallbackToRelay && !resolvedRelay.shouldInject
+      ? getActiveSessionRelayFailover(sessionId)
+      : null
+  const failoverProfile = sessionFailover
+    ? (resolvedRelay.profiles?.find((p) => p.id === sessionFailover.fallbackProfileId) ?? null)
+    : null
+  const effectiveRelay =
+    failoverProfile && sessionFailover
+      ? {
+          ...resolvedRelay,
+          shouldInject: true,
+          profile: failoverProfile,
+          modelOverride: sessionFailover.fallbackModel ?? resolvedRelay.modelOverride
+        }
+      : resolvedRelay
+
   let relayEnv =
-    resolvedRelay.shouldInject && resolvedRelay.profile
+    effectiveRelay.shouldInject && effectiveRelay.profile
       ? buildRelayLaunchInjection(
-          resolvedRelay,
-          getCachedRelaySecret(resolvedRelay.profile.id),
+          effectiveRelay,
+          getCachedRelaySecret(effectiveRelay.profile.id),
           agent,
           agent
         ).env
       : {}
 
   const gatewayPort = getRelayGatewayPortSync()
-  const profiles = resolvedRelay.profiles ?? (resolvedRelay.profile ? [resolvedRelay.profile] : [])
+  const profiles =
+    effectiveRelay.profiles ?? (effectiveRelay.profile ? [effectiveRelay.profile] : [])
   const gatewayProtocol =
     agent === 'claude' || agent === 'claude-agent-teams'
       ? 'anthropic'
@@ -85,18 +104,39 @@ export function structuredAgentLaunchEnv(
         : agent === 'gemini'
           ? 'gemini'
           : null
-  const useGateway = Boolean(sessionId && gatewayPort && gatewayProtocol && profiles.length > 0)
+  const activeProfileId =
+    effectiveRelay.shouldInject && effectiveRelay.profile ? effectiveRelay.profile.id : null
+  const supportsOfficialGateway =
+    gatewayProtocol === 'anthropic' ||
+    (gatewayProtocol === 'openai' && Boolean(accountEnv.OPENAI_API_KEY?.trim())) ||
+    (gatewayProtocol === 'gemini' && Boolean(accountEnv.GEMINI_API_KEY?.trim()))
+  const useGateway = Boolean(
+    sessionId &&
+    gatewayPort &&
+    gatewayProtocol &&
+    profiles.length > 0 &&
+    (activeProfileId !== null || (effectiveRelay.autoFallbackToRelay && supportsOfficialGateway))
+  )
 
   if (useGateway && sessionId && gatewayPort && gatewayProtocol) {
-    const activeProfileId =
-      resolvedRelay.shouldInject && resolvedRelay.profile ? resolvedRelay.profile.id : null
     const activeModelId =
-      activeProfileId && resolvedRelay.profile
-        ? resolvedRelay.modelOverride || resolvedRelay.profile.defaultModel || null
+      activeProfileId && effectiveRelay.profile
+        ? effectiveRelay.modelOverride || effectiveRelay.profile.defaultModel || null
         : null
     registerGatewayRoute(
       sessionId,
-      { agentId: agent, protocol: gatewayProtocol, activeProfileId, activeModelId, profiles },
+      {
+        agentId: agent,
+        protocol: gatewayProtocol,
+        activeProfileId,
+        activeModelId,
+        autoFallbackToRelay: Boolean(effectiveRelay.autoFallbackToRelay),
+        fallbackProfileId: effectiveRelay.fallbackProfileId ?? null,
+        failoverActive: Boolean(sessionFailover),
+        failoverProfileId: sessionFailover?.fallbackProfileId ?? null,
+        failoverModelId: sessionFailover?.fallbackModel ?? null,
+        profiles
+      },
       sessionId
     )
     const gatewayUrl = `http://127.0.0.1:${gatewayPort}/r/${encodeURIComponent(sessionId)}`
@@ -108,18 +148,15 @@ export function structuredAgentLaunchEnv(
         delete relayEnv.ANTHROPIC_AUTH_TOKEN
         delete relayEnv.ANTHROPIC_API_KEY
       }
-    } else if (gatewayProtocol === 'openai' && activeProfileId) {
-      relayEnv = {
-        ...relayEnv,
-        OPENAI_BASE_URL: gatewayUrl,
-        OPENAI_API_KEY: RELAY_GATEWAY_PLACEHOLDER_KEY
+    } else if (gatewayProtocol === 'openai') {
+      relayEnv = { ...relayEnv, OPENAI_BASE_URL: gatewayUrl }
+      if (activeProfileId) {
+        relayEnv.OPENAI_API_KEY = RELAY_GATEWAY_PLACEHOLDER_KEY
       }
     } else if (gatewayProtocol === 'gemini') {
       relayEnv = { ...relayEnv, GOOGLE_GEMINI_BASE_URL: gatewayUrl }
       if (activeProfileId) {
         relayEnv.GEMINI_API_KEY = RELAY_GATEWAY_PLACEHOLDER_KEY
-      } else {
-        delete relayEnv.GEMINI_API_KEY
       }
     }
   }

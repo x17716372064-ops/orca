@@ -1,25 +1,27 @@
 import http from 'node:http'
-import { Readable } from 'node:stream'
-import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import type { AddressInfo } from 'node:net'
 import { gunzipSync } from 'node:zlib'
-import { normalizeRelayBaseUrl } from '../../shared/third-party-relays/relay-text'
 import {
   parseRelayModelId,
   resolveRelayConfigForLaunch
 } from '../../shared/third-party-relays/relay-resolver'
-import type { RelayProfile } from '../../shared/third-party-relays/relay-types'
+import type { ThirdPartyRelayConfig } from '../../shared/third-party-relays/relay-types'
+import {
+  applyRelayAuthHeaders,
+  buildUpstreamUrl,
+  clearOfficialCooldownsForTest,
+  copySafeHeaders,
+  stripPlaceholderAuth
+} from './relay-gateway-failover'
+import {
+  forwardOfficialWithFailover,
+  pipeWebResponse,
+  type GatewayRouteState
+} from './relay-gateway-official-handler'
 import { getCachedRelaySecret, getThirdPartyRelayStore } from './relay-secret-store'
 
 export const RELAY_GATEWAY_PLACEHOLDER_KEY = 'orca-relay-managed'
-
-export type GatewayRouteConfig = {
-  agentId: string
-  protocol: 'anthropic' | 'openai' | 'gemini'
-  activeProfileId: string | null
-  activeModelId?: string | null
-  profiles: RelayProfile[]
-}
+export type GatewayRouteConfig = GatewayRouteState
 
 const routes = new Map<string, GatewayRouteConfig>()
 const sessionRouteIds = new Map<string, string>()
@@ -27,12 +29,6 @@ const sessionRouteIds = new Map<string, string>()
 let server: http.Server | null = null
 let listeningPort: number | null = null
 let startingPromise: Promise<number> | null = null
-
-const OFFICIAL_UPSTREAM_BASES: Record<'anthropic' | 'openai' | 'gemini', string> = {
-  anthropic: 'https://api.anthropic.com',
-  openai: 'https://api.openai.com',
-  gemini: 'https://generativelanguage.googleapis.com'
-}
 
 export function registerGatewayRoute(
   routeId: string,
@@ -64,6 +60,9 @@ export function updateGatewaySessionRoute(
     ...existing,
     activeProfileId: matched ? matched.id : null,
     activeModelId: matched ? modelId?.trim() || null : null,
+    failoverActive: false,
+    failoverProfileId: null,
+    failoverModelId: null,
     profiles:
       matched && !existing.profiles.some((p) => p.id === matched.id)
         ? [...existing.profiles, matched]
@@ -89,65 +88,18 @@ function readRequestBody(req: http.IncomingMessage): Promise<Buffer> {
   })
 }
 
-function buildUpstreamUrl(baseUrl: string, upstreamPath: string): string {
-  const cleanBase = normalizeRelayBaseUrl(baseUrl)
-  if (cleanBase.endsWith('/v1') && upstreamPath.startsWith('/v1/')) {
-    return `${cleanBase}${upstreamPath.slice('/v1'.length)}`
+function isLiveAutoFallbackEnabled(
+  route: GatewayRouteConfig,
+  storeConfig: ThirdPartyRelayConfig | undefined
+): boolean {
+  if (!storeConfig) {
+    return Boolean(route.autoFallbackToRelay)
   }
-  return `${cleanBase}${upstreamPath}`
-}
-
-function copySafeHeaders(incoming: http.IncomingHttpHeaders): Record<string, string> {
-  const headers: Record<string, string> = {}
-  for (const [k, v] of Object.entries(incoming)) {
-    if (v === undefined) {
-      continue
-    }
-    const lower = k.toLowerCase()
-    if (lower === 'host' || lower === 'content-length' || lower === 'connection') {
-      continue
-    }
-    headers[k] = Array.isArray(v) ? v.join(', ') : v
+  if (!storeConfig.masterEnabled) {
+    return false
   }
-  return headers
-}
-
-function applyRelayAuthHeaders(
-  headers: Record<string, string>,
-  profile: RelayProfile,
-  apiKey: string
-): void {
-  delete headers.authorization
-  delete headers.Authorization
-  delete headers['x-api-key']
-  delete headers['X-Api-Key']
-  delete headers['x-goog-api-key']
-
-  if (!apiKey) {
-    return
-  }
-  if (profile.authMode === 'anthropic-api-key') {
-    headers['x-api-key'] = apiKey
-  } else if (profile.authMode === 'gemini-api-key') {
-    headers['x-goog-api-key'] = apiKey
-  } else {
-    headers.authorization = `Bearer ${apiKey}`
-  }
-}
-
-function stripPlaceholderAuth(headers: Record<string, string>): void {
-  if (headers.authorization?.includes(RELAY_GATEWAY_PLACEHOLDER_KEY)) {
-    delete headers.authorization
-  }
-  if (headers.Authorization?.includes(RELAY_GATEWAY_PLACEHOLDER_KEY)) {
-    delete headers.Authorization
-  }
-  if (headers['x-api-key'] === RELAY_GATEWAY_PLACEHOLDER_KEY) {
-    delete headers['x-api-key']
-  }
-  if (headers['X-Api-Key'] === RELAY_GATEWAY_PLACEHOLDER_KEY) {
-    delete headers['X-Api-Key']
-  }
+  const binding = storeConfig.bindings[route.agentId]
+  return binding ? Boolean(binding.autoFallbackToRelay) : Boolean(route.autoFallbackToRelay)
 }
 
 async function handleGatewayRequest(
@@ -204,45 +156,8 @@ async function handleGatewayRequest(
 
   const storeConfig = getThirdPartyRelayStore()?.getSettings().thirdPartyRelays
   const storeProfiles = storeConfig?.profiles ?? []
-  let profile: RelayProfile | null = null
-  if (targetProfileId) {
-    const enabledFromStore = storeProfiles.find((p) => p.id === targetProfileId && p.enabled)
-    const fromRoute = route.profiles.find((p) => p.id === targetProfileId)
-    profile = enabledFromStore ?? (storeProfiles.length === 0 ? (fromRoute ?? null) : null)
-    if (!profile && storeConfig) {
-      const fallback = resolveRelayConfigForLaunch(storeConfig, { agentId: route.agentId })
-      if (fallback.shouldInject && fallback.profile) {
-        profile = fallback.profile
-      }
-    }
-  }
-  if (
-    !explicitEncodedModel &&
-    profile &&
-    route.activeModelId &&
-    parsedBodyJson &&
-    typeof parsedBodyJson.model === 'string' &&
-    parsedBodyJson.model !== route.activeModelId
-  ) {
-    parsedBodyJson.model = route.activeModelId
-    bodyToSend = Buffer.from(JSON.stringify(parsedBodyJson), 'utf8')
-    reserialized = true
-  }
-
-  const headers = copySafeHeaders(req.headers)
-  if (reserialized) {
-    delete headers['content-encoding']
-    delete headers['Content-Encoding']
-  }
-  let upstreamUrl: string
-  if (profile) {
-    const apiKey = getCachedRelaySecret(profile.id) ?? ''
-    applyRelayAuthHeaders(headers, profile, apiKey)
-    upstreamUrl = buildUpstreamUrl(profile.baseUrl, upstreamPath)
-  } else {
-    stripPlaceholderAuth(headers)
-    upstreamUrl = buildUpstreamUrl(OFFICIAL_UPSTREAM_BASES[route.protocol], upstreamPath)
-  }
+  const autoFallbackOn =
+    !targetProfileId && !explicitEncodedModel && isLiveAutoFallbackEnabled(route, storeConfig)
 
   const controller = new AbortController()
   req.on('close', () => {
@@ -251,30 +166,68 @@ async function handleGatewayRequest(
     }
   })
 
+  const headers = copySafeHeaders(req.headers)
+  if (reserialized) {
+    delete headers['content-encoding']
+    delete headers['Content-Encoding']
+  }
+
   try {
-    const upstreamRes = await fetch(upstreamUrl, {
+    if (targetProfileId) {
+      const enabledFromStore = storeProfiles.find((p) => p.id === targetProfileId && p.enabled)
+      const fromRoute = route.profiles.find((p) => p.id === targetProfileId)
+      let profile = enabledFromStore ?? (storeProfiles.length === 0 ? (fromRoute ?? null) : null)
+      if (!profile && storeConfig) {
+        const fallback = resolveRelayConfigForLaunch(storeConfig, { agentId: route.agentId })
+        if (fallback.shouldInject && fallback.profile) {
+          profile = fallback.profile
+        }
+      }
+      if (
+        !explicitEncodedModel &&
+        profile &&
+        route.activeModelId &&
+        parsedBodyJson &&
+        typeof parsedBodyJson.model === 'string' &&
+        parsedBodyJson.model !== route.activeModelId
+      ) {
+        parsedBodyJson.model = route.activeModelId
+        bodyToSend = Buffer.from(JSON.stringify(parsedBodyJson), 'utf8')
+        delete headers['content-encoding']
+        delete headers['Content-Encoding']
+      }
+      if (profile) {
+        const apiKey = getCachedRelaySecret(profile.id) ?? ''
+        applyRelayAuthHeaders(headers, profile, apiKey)
+        const upstreamUrl = buildUpstreamUrl(profile.baseUrl, upstreamPath)
+        const upstreamRes = await fetch(upstreamUrl, {
+          method: req.method ?? 'POST',
+          headers,
+          body: bodyToSend ? new Uint8Array(bodyToSend) : undefined,
+          signal: controller.signal
+        })
+        pipeWebResponse(upstreamRes, res)
+        return
+      }
+    }
+
+    stripPlaceholderAuth(headers, RELAY_GATEWAY_PLACEHOLDER_KEY)
+    await forwardOfficialWithFailover({
+      route,
+      storeProfiles,
+      autoFallbackOn,
+      upstreamPath,
       method: req.method ?? 'POST',
       headers,
-      body: bodyToSend ? new Uint8Array(bodyToSend) : undefined,
-      signal: controller.signal
-    })
-
-    const outHeaders: Record<string, string | string[]> = {}
-    upstreamRes.headers.forEach((value, key) => {
-      const lower = key.toLowerCase()
-      if (lower !== 'content-encoding' && lower !== 'transfer-encoding' && lower !== 'connection') {
-        outHeaders[key] = value
+      parsedBodyJson,
+      bodyToSend,
+      signal: controller.signal,
+      res,
+      updateRoute: (patch) => {
+        const latest = routes.get(routeId) ?? route
+        routes.set(routeId, { ...latest, ...patch })
       }
     })
-    res.writeHead(upstreamRes.status, outHeaders)
-    if (upstreamRes.body) {
-      const nodeStream = Readable.fromWeb(
-        upstreamRes.body as unknown as WebReadableStream<Uint8Array>
-      )
-      nodeStream.pipe(res)
-    } else {
-      res.end()
-    }
   } catch (error) {
     if (!res.headersSent) {
       res.writeHead(502, { 'content-type': 'application/json' })
@@ -325,6 +278,7 @@ export function getRelayGatewayPortSync(): number | null {
 export function stopRelayGatewayForTest(): void {
   routes.clear()
   sessionRouteIds.clear()
+  clearOfficialCooldownsForTest()
   if (server) {
     server.close()
     server = null

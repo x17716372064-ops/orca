@@ -12,6 +12,7 @@ import {
   parseRelayEnvText
 } from '../../../../../../shared/third-party-relays/relay-env-builder'
 import { autoFetchRelayProfileModels } from './apply-relay-model-catalog'
+import { RelayAgentFallbackControls } from './RelayAgentFallbackControls'
 import {
   getRelayAgentLabel,
   RELAY_PROTOCOL_PRESETS
@@ -197,6 +198,15 @@ export function RelayAgentBindingsTab({
                 </p>
               ) : null}
             </div>
+
+            {agentId !== 'dsh' ? (
+              <RelayAgentFallbackControls
+                agentId={agentId}
+                binding={binding}
+                selectedProfiles={selectedProfiles}
+                onUpdateBinding={onUpdateBinding}
+              />
+            ) : null}
 
             <div className="flex items-center justify-between gap-2">
               {agentId !== 'dsh' ? (

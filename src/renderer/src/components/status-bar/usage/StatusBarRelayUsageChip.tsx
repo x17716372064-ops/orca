@@ -8,6 +8,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { formatUsageCost, formatUsageTokens } from '@/components/stats/usage-overview-model'
 import type { RelayUsageSummary } from '../../../../../shared/third-party-relays/relay-usage-types'
+import type { RelayFailoverStatus } from '../../../../../preload/api/third-party-relays-bridge'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 
 export function StatusBarRelayUsageChip({
@@ -16,6 +17,7 @@ export function StatusBarRelayUsageChip({
   onOpenStats: () => void
 }): React.JSX.Element | null {
   const [summary, setSummary] = useState<RelayUsageSummary | null>(null)
+  const [failover, setFailover] = useState<RelayFailoverStatus | null>(null)
   const [open, setOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -26,8 +28,12 @@ export function StatusBarRelayUsageChip({
     }
     setRefreshing(true)
     try {
-      const next = await api.getUsageSummary({ period: 'today', sourceFilter: 'all' })
+      const [next, nextFailover] = await Promise.all([
+        api.getUsageSummary({ period: 'today', sourceFilter: 'all' }),
+        api.getFailoverStatus ? api.getFailoverStatus() : Promise.resolve(null)
+      ])
       setSummary(next)
+      setFailover(nextFailover)
     } finally {
       setRefreshing(false)
     }
@@ -52,6 +58,8 @@ export function StatusBarRelayUsageChip({
   }
 
   const hasData = (summary?.totalTurns ?? 0) > 0
+  const hasFailover =
+    (failover?.cooldowns.length ?? 0) > 0 || (failover?.sessionFailovers.length ?? 0) > 0
   const label = hasData
     ? `今日 ${formatUsageCost(summary!.estimatedCostUsd)} · ${formatUsageTokens(summary!.totalTokens)}${
         summary!.avgOutputTps > 0 ? ` · ${summary!.avgOutputTps}t/s` : ''
@@ -66,8 +74,13 @@ export function StatusBarRelayUsageChip({
           className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           title="查看今日官方与中转 Token、费用、速度与缓存统计"
         >
-          <Activity className="size-3 shrink-0" />
+          <Activity className={`size-3 shrink-0 ${hasFailover ? 'text-amber-500' : ''}`} />
           <span className="tabular-nums">{label}</span>
+          {hasFailover ? (
+            <span className="rounded bg-amber-500/15 px-1 text-[10px] text-amber-600 dark:text-amber-400">
+              兜底中
+            </span>
+          ) : null}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -145,6 +158,44 @@ export function StatusBarRelayUsageChip({
               </div>
             </div>
           )}
+
+          {hasFailover ? (
+            <div className="space-y-1 rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-[11px]">
+              <div className="flex items-center justify-between font-medium text-amber-700 dark:text-amber-300">
+                <span>官方限额冷却中 · 已自动切中转</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void window.api?.thirdPartyRelays?.clearOfficialCooldown?.().then(() => {
+                      void refresh()
+                    })
+                  }}
+                  className="text-[10px] underline hover:opacity-80"
+                >
+                  立即尝试切回官方
+                </button>
+              </div>
+              {failover?.cooldowns.map((cd) => (
+                <div key={cd.protocol} className="text-muted-foreground">
+                  {cd.protocol} 通道预计恢复：
+                  {new Date(cd.cooldownUntil).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  })}
+                </div>
+              ))}
+              {failover?.sessionFailovers.map((sf) => (
+                <div key={sf.sessionId} className="text-muted-foreground">
+                  {sf.agentId} 已切至 {sf.profileName}（预计{' '}
+                  {new Date(sf.officialResetsAt).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  })}{' '}
+                  恢复）
+                </div>
+              ))}
+            </div>
+          ) : null}
 
           <div className="flex justify-end border-t border-border/40 pt-2">
             <button
