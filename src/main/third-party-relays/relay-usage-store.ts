@@ -2,8 +2,6 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { AgentSessionContextUsage } from '../../shared/agent-session/conversation-context/agent-session-context-usage'
-import type { ThirdPartyRelayConfig } from '../../shared/third-party-relays/relay-types'
-import { resolveRelayConfigForLaunch } from '../../shared/third-party-relays/relay-resolver'
 import { estimateRelayTurnCost } from '../../shared/third-party-relays/relay-pricing'
 import { aggregateRelayUsageSummary } from '../../shared/third-party-relays/relay-usage-aggregator'
 import type {
@@ -12,146 +10,33 @@ import type {
   RelayUsageSourceType,
   RelayUsageSummary
 } from '../../shared/third-party-relays/relay-usage-types'
+import {
+  resolveSessionAttribution,
+  setAttributionStoragePathForTest
+} from './relay-session-attribution'
 
-export type SessionUsageAttribution = {
-  agent: string
-  model: string
-  rawSelectedModel?: string
-  sourceType: RelayUsageSourceType
-  relayId: string
-  relayName: string
-}
+export {
+  finalizePickedRelayCreateOptions,
+  getSessionAttributedRawModel,
+  registerSessionUsageAttribution,
+  registerStructuredSessionRelayAttribution,
+  updateSessionUsageRoute,
+  type SessionUsageAttribution
+} from './relay-session-attribution'
 
 type StoredTurnEvent = RelayUsageEvent & { turnKey: string }
 
-const sessionAttribution = new Map<string, SessionUsageAttribution>()
 const recordedTurnSignatures = new Map<string, string>()
 let customStoragePath: string | null = null
 
 export function setRelayUsageStoragePathForTest(path: string | null): void {
   customStoragePath = path
   recordedTurnSignatures.clear()
-  sessionAttribution.clear()
+  setAttributionStoragePathForTest(path ? `${path}.attr.json` : null)
 }
 
 function resolveUsageFilePath(): string {
-  if (customStoragePath) {
-    return customStoragePath
-  }
-  return join(homedir(), '.orca', 'third-party-relay-usage.jsonl')
-}
-
-function resolveAttributionFilePath(): string {
-  if (customStoragePath) {
-    return `${customStoragePath}.attr.json`
-  }
-  return join(homedir(), '.orca', 'session-relay-attribution.json')
-}
-
-function readPersistedAttributions(): Record<string, SessionUsageAttribution> {
-  const filePath = resolveAttributionFilePath()
-  if (!existsSync(filePath)) {
-    return {}
-  }
-  try {
-    return JSON.parse(readFileSync(filePath, 'utf8')) as Record<string, SessionUsageAttribution>
-  } catch {
-    return {}
-  }
-}
-
-export function registerSessionUsageAttribution(
-  sessionId: string,
-  info: SessionUsageAttribution
-): void {
-  sessionAttribution.set(sessionId, info)
-  try {
-    const filePath = resolveAttributionFilePath()
-    mkdirSync(dirname(filePath), { recursive: true })
-    const all = readPersistedAttributions()
-    all[sessionId] = info
-    const keys = Object.keys(all)
-    if (keys.length > 200) {
-      for (const oldKey of keys.slice(0, -200)) {
-        delete all[oldKey]
-      }
-    }
-    writeFileSync(filePath, JSON.stringify(all), 'utf8')
-  } catch {
-    // Non-fatal.
-  }
-}
-
-function isThirdPartyRelayConfig(value: unknown): value is ThirdPartyRelayConfig {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'masterEnabled' in value &&
-    'profiles' in value &&
-    'bindings' in value
-  )
-}
-
-export function registerStructuredSessionRelayAttribution(input: {
-  sessionId: string
-  agent: string
-  thirdPartyRelays?: unknown
-  workspaceId?: string | null
-  selectedModel?: string | null
-}): void {
-  const relayConfig = isThirdPartyRelayConfig(input.thirdPartyRelays)
-    ? input.thirdPartyRelays
-    : undefined
-  const resolved = resolveRelayConfigForLaunch(relayConfig, {
-    agentId: input.agent,
-    workspaceId: input.workspaceId ?? null,
-    projectId: input.workspaceId?.split('::')[0] ?? null,
-    selectedModel: input.selectedModel ?? null
-  })
-  registerSessionUsageAttribution(input.sessionId, {
-    agent: input.agent,
-    model: resolved.modelOverride?.trim() || input.selectedModel?.trim() || '',
-    ...(input.selectedModel?.trim() ? { rawSelectedModel: input.selectedModel.trim() } : {}),
-    sourceType: resolved.shouldInject && resolved.profile ? 'relay' : 'official',
-    relayId: resolved.shouldInject && resolved.profile ? resolved.profile.id : 'official',
-    relayName: resolved.shouldInject && resolved.profile ? resolved.profile.name : '官方'
-  })
-}
-
-export function getSessionAttributedRawModel(sessionId: string): string | undefined {
-  return resolveAttribution(sessionId)?.rawSelectedModel
-}
-
-export function updateSessionUsageRoute(
-  sessionId: string,
-  profileId: string | null,
-  modelId: string,
-  relayName?: string
-): void {
-  const existing = resolveAttribution(sessionId)
-  if (!existing) {
-    return
-  }
-  registerSessionUsageAttribution(sessionId, {
-    ...existing,
-    model: modelId.trim() || existing.model,
-    rawSelectedModel: profileId ? `orca-relay:${profileId}:${modelId.trim()}` : modelId.trim(),
-    sourceType: profileId ? 'relay' : 'official',
-    relayId: profileId ?? 'official',
-    relayName: profileId ? (relayName ?? existing.relayName) : '官方'
-  })
-}
-
-function resolveAttribution(sessionId: string): SessionUsageAttribution | undefined {
-  const cached = sessionAttribution.get(sessionId)
-  if (cached) {
-    return cached
-  }
-  const persisted = readPersistedAttributions()[sessionId]
-  if (persisted) {
-    sessionAttribution.set(sessionId, persisted)
-  }
-  return persisted
+  return customStoragePath ?? join(homedir(), '.orca', 'third-party-relay-usage.jsonl')
 }
 
 function formatLocalDate(ts: number): string {
@@ -211,7 +96,7 @@ export function recordJournalTurnUsage(input: {
     }
   }
 
-  const attr = resolveAttribution(input.sessionId)
+  const attr = resolveSessionAttribution(input.sessionId)
   const model = resolveModelFromUsage(input.contextUsage, attr?.model ?? '')
   let sourceType: RelayUsageSourceType = attr?.sourceType ?? 'official'
   let relayId = attr?.relayId ?? 'official'

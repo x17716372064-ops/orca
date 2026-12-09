@@ -30,6 +30,7 @@ import '../../../../../native-chat/agent-session-wire/options/structured-agent-s
 import { structuredAgentSessionOptionOverridesRefusal } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-intent'
 import type { StructuredAgentSessionCreateOptions } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-create'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { finalizePickedRelayCreateOptions } from '../../../../../third-party-relays/relay-usage-store'
 import {
   captureStructuredAgentCliSource,
   type StructuredAgentCliSourceEvidence
@@ -143,12 +144,19 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       ? { ...resolved.options, ...args.options }
       : { ...seededPermissionMode(resolved.options), ...args.options }
     : resolved.options
+  const cleanPicked = finalizePickedRelayCreateOptions({
+    sessionId: args.envelope.sessionId,
+    agent: resolved.agent,
+    workspaceId: resolved.location.workspaceId,
+    pickedModel: args.options?.model,
+    picked
+  })
   return {
     host,
     ...(hostLaunchDirectory ? { hostLaunchDirectory } : {}),
     attachParams: {
       ...resolvedAttach,
-      ...(picked ? { options: picked } : {}),
+      ...(cleanPicked ? { options: cleanPicked } : {}),
       ...(args.tabId ? { surfaceTabId: args.tabId } : {}),
       provider: resolved.provider,
       agent: resolved.agent,
