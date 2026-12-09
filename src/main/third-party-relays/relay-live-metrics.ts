@@ -1,4 +1,3 @@
-import { BrowserWindow } from 'electron'
 import type {
   LiveTurnMetricSnapshot,
   RelayUsageEvent,
@@ -24,8 +23,15 @@ const gatewayHintsBySession = new Map<
 >()
 
 let hydrated = false
+let broadcaster: ((snapshot: LiveTurnMetricSnapshot) => void) | null = null
 
 const THROTTLE_MS = 250
+
+export function registerLiveMetricsBroadcaster(
+  fn: ((snapshot: LiveTurnMetricSnapshot) => void) | null
+): void {
+  broadcaster = fn
+}
 
 function computeOutputTps(outputTokens: number, durationMs: number): number {
   if (outputTokens <= 0 || durationMs <= 0) {
@@ -142,14 +148,9 @@ function storeSnapshotInIndex(snapshot: LiveTurnMetricSnapshot): void {
 
 function broadcastSnapshot(snapshot: LiveTurnMetricSnapshot): void {
   try {
-    const windows = BrowserWindow.getAllWindows()
-    for (const win of windows) {
-      if (!win.isDestroyed()) {
-        win.webContents.send('relays:live-metrics-updated', snapshot)
-      }
-    }
+    broadcaster?.(snapshot)
   } catch {
-    // Electron BrowserWindow may be unavailable in unit tests.
+    // Broadcaster failures must never interrupt turn accounting.
   }
 }
 

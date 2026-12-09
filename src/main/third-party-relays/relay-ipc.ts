@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { BrowserWindow, ipcMain } from 'electron'
 import type { RelayProbeInput } from '../../shared/third-party-relays/relay-types'
 import type { RelayUsageFilter } from '../../shared/third-party-relays/relay-usage-types'
 import { isTrustedUIRenderer } from '../ipc/ui'
@@ -11,6 +11,7 @@ import {
   getTurnLiveMetric,
   updateSessionUsageRoute
 } from './relay-usage-store'
+import { registerLiveMetricsBroadcaster } from './relay-live-metrics'
 import { getGatewaySessionRoute, updateGatewaySessionRoute } from './relay-gateway-server'
 import {
   clearOfficialCooldown,
@@ -31,6 +32,14 @@ async function resolveProbeApiKey(input: RelayProbeInput): Promise<string | null
 }
 
 export function registerThirdPartyRelayHandlers(): void {
+  registerLiveMetricsBroadcaster((snapshot) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send('relays:live-metrics-updated', snapshot)
+      }
+    }
+  })
+
   ipcMain.handle('relays:get-secrets-meta', async (event, profileIds: string[]) => {
     if (!isTrustedUIRenderer(event.sender)) {
       return {}

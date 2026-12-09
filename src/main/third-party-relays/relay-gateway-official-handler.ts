@@ -155,6 +155,21 @@ export async function forwardOfficialWithFailover(args: {
   const candidates = autoFallbackOn
     ? selectFallbackCandidates(route.profiles, storeProfiles, preferredProfileId, route.agentId)
     : []
+  const runFallback = (): Promise<FallbackAttemptResult | null> =>
+    tryFallbackProfiles({
+      candidates,
+      upstreamPath,
+      method,
+      baseHeaders: headers,
+      parsedBodyJson,
+      rawBody: args.bodyToSend,
+      signal: args.signal,
+      explicitFallbackModel,
+      preferredProfileId,
+      fallbackEffort,
+      fallbackFastMode,
+      onFailoverSuccess
+    })
   const cooldown = autoFallbackOn
     ? evaluateCooldownDecision(route.protocol, Date.now())
     : { useFallbackDirectly: false, acquiredProbe: false, state: null }
@@ -259,20 +274,7 @@ export async function forwardOfficialWithFailover(args: {
         nextLevel
       )
       recordOfficialCooldown(route.protocol, resetAt, nextLevel)
-      const fallbackRes = await tryFallbackProfiles({
-        candidates,
-        upstreamPath,
-        method,
-        baseHeaders: headers,
-        parsedBodyJson,
-        rawBody: args.bodyToSend,
-        signal: args.signal,
-        explicitFallbackModel,
-        preferredProfileId,
-        fallbackEffort,
-        fallbackFastMode,
-        onFailoverSuccess
-      })
+      const fallbackRes = await runFallback()
       if (fallbackRes) {
         sendFallbackAttemptResult(fallbackRes, args.res, recordFallbackFirstByte)
         return
@@ -290,20 +292,7 @@ export async function forwardOfficialWithFailover(args: {
           nextLevel
         )
         recordOfficialCooldown(route.protocol, resetAt, nextLevel)
-        const fallbackRes = await tryFallbackProfiles({
-          candidates,
-          upstreamPath,
-          method,
-          baseHeaders: headers,
-          parsedBodyJson,
-          rawBody: args.bodyToSend,
-          signal: args.signal,
-          explicitFallbackModel,
-          preferredProfileId,
-          fallbackEffort,
-          fallbackFastMode,
-          onFailoverSuccess
-        })
+        const fallbackRes = await runFallback()
         if (fallbackRes) {
           sendFallbackAttemptResult(fallbackRes, args.res, recordFallbackFirstByte)
           return
