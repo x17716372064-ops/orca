@@ -13,6 +13,7 @@ import { launchPreparationFailure } from '../../../native-chat/agent-session-wir
 import {
   closeFailedCodexAcquisition,
   codexAcquisitionExitFailure,
+  codexAcquisitionOutcomeLost,
   stopSupersededCodexAcquisition
 } from './codex-structured-acquisition-lifecycle'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
@@ -209,6 +210,7 @@ export async function acquireCodexStructuredSession(input: {
                     ? 'requested-close'
                     : 'unexpected-exit',
                 failure: codexAcquisitionExitFailure(error, attempt.cancelled),
+                ...codexAcquisitionOutcomeLost(error, acquisition.connection),
                 observedAt: deps.now?.() ?? Date.now()
               })
             }
@@ -234,6 +236,9 @@ export async function acquireCodexStructuredSession(input: {
       }
     )
     acquisition.connection = connection
+    if (connection.relay?.relayId) {
+      acquisition.prompts.useRelayFence(connection.relay.relayId)
+    }
     if (connection.pauseReading && connection.resumeReading) {
       unbindReadingControl = acquireInput.events?.bindReadingControl?.(
         notificationRetries.readingControl(sessionId, connection)
@@ -273,9 +278,7 @@ export async function acquireCodexStructuredSession(input: {
           translator,
           dispatchEchoes,
           subagentExecutions,
-          setPrimaryThreadId: (threadId) => {
-            primaryThreadId = threadId
-          },
+          setPrimaryThreadId: (threadId) => { primaryThreadId = threadId },
           forceCloseUnexpected: input.forceCloseUnexpected,
           ...(unbindReadingControl ? { unbindReadingControl } : {})
         },
@@ -290,10 +293,7 @@ export async function acquireCodexStructuredSession(input: {
         registry: acquisitions,
         attempt,
         cause: error,
-        dispose: () => {
-          unbindReadingControl?.()
-          translator?.dispose()
-        }
+        dispose: () => { unbindReadingControl?.(); translator?.dispose() }
       })
     }
     acquisitions.deleteIfCurrent(sessionId, attempt)
