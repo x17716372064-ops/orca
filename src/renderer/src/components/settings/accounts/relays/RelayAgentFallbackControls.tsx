@@ -1,4 +1,5 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
+import { Input } from '../../../ui/input'
 import { Switch } from '../../../ui/switch'
 import type {
   AgentRelayBinding,
@@ -6,6 +7,7 @@ import type {
 } from '../../../../../../shared/third-party-relays/relay-types'
 
 const AUTO_FIRST_VALUE = '__auto_first__'
+const AUTO_MATCH_MODEL_VALUE = '__auto_match__'
 
 export function RelayAgentFallbackControls({
   agentId,
@@ -20,6 +22,9 @@ export function RelayAgentFallbackControls({
 }): React.JSX.Element {
   const enabledProfiles = selectedProfiles.filter((p) => p.enabled)
   const isFallbackOn = Boolean(binding.autoFallbackToRelay)
+  const activeProfile =
+    enabledProfiles.find((p) => p.id === binding.fallbackProfileId) ?? enabledProfiles[0] ?? null
+  const activeModels = activeProfile?.cachedModels ?? []
 
   return (
     <div className="space-y-1.5 rounded-md border border-border/50 bg-background/50 px-2.5 py-2">
@@ -27,8 +32,7 @@ export function RelayAgentFallbackControls({
         <div className="min-w-0">
           <div className="text-xs font-medium text-foreground">官方优先 · 额度耗尽自动切中转</div>
           <div className="text-[11px] text-muted-foreground">
-            开启后默认先消耗官方额度，遇
-            429/限额自动切中转同模型续跑，恢复后自动切回官方；可随时关闭。
+            开启后默认先消耗官方额度，遇 429/限额自动切中转续跑，恢复后自动切回官方；可随时关闭。
           </div>
         </div>
         <Switch
@@ -50,28 +54,82 @@ export function RelayAgentFallbackControls({
             请先在上方至少勾选一个已启用的中转站作为兜底备用通道。
           </p>
         ) : (
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <span className="text-[11px] text-muted-foreground">优先兜底中转站</span>
-            <Select
-              value={binding.fallbackProfileId ?? AUTO_FIRST_VALUE}
-              onValueChange={(value) => {
-                void onUpdateBinding(agentId, {
-                  fallbackProfileId: value === AUTO_FIRST_VALUE ? null : value
-                })
-              }}
-            >
-              <SelectTrigger className="h-7 w-52 text-xs">
-                <SelectValue placeholder="默认取首个已选中转站" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={AUTO_FIRST_VALUE}>默认（首个已选中转站）</SelectItem>
-                {enabledProfiles.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="space-y-1.5 pt-0.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-muted-foreground">优先兜底中转站</span>
+              <Select
+                value={binding.fallbackProfileId ?? AUTO_FIRST_VALUE}
+                onValueChange={(value) => {
+                  const nextId = value === AUTO_FIRST_VALUE ? null : value
+                  const nextProfile = nextId
+                    ? enabledProfiles.find((p) => p.id === nextId)
+                    : enabledProfiles[0]
+                  const nextModels = nextProfile?.cachedModels ?? []
+                  const keepModel =
+                    binding.fallbackModel && nextModels.includes(binding.fallbackModel)
+                      ? binding.fallbackModel
+                      : null
+                  void onUpdateBinding(agentId, {
+                    fallbackProfileId: nextId,
+                    fallbackModel: keepModel
+                  })
+                }}
+              >
+                <SelectTrigger className="h-7 w-52 text-xs">
+                  <SelectValue placeholder="默认取首个已选中转站" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={AUTO_FIRST_VALUE}>默认（首个已选中转站）</SelectItem>
+                  {enabledProfiles.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-muted-foreground">兜底模型</span>
+              {activeModels.length > 0 ? (
+                <Select
+                  value={
+                    binding.fallbackModel && activeModels.includes(binding.fallbackModel)
+                      ? binding.fallbackModel
+                      : AUTO_MATCH_MODEL_VALUE
+                  }
+                  onValueChange={(val) => {
+                    void onUpdateBinding(agentId, {
+                      fallbackModel: val === AUTO_MATCH_MODEL_VALUE ? null : val
+                    })
+                  }}
+                >
+                  <SelectTrigger className="h-7 w-52 text-xs">
+                    <SelectValue placeholder="自动匹配同官方模型" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={AUTO_MATCH_MODEL_VALUE}>
+                      自动匹配同官方模型（默认）
+                    </SelectItem>
+                    {activeModels.map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {m}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  className="h-7 w-52 text-xs"
+                  placeholder="留空则自动匹配同名模型"
+                  value={binding.fallbackModel ?? ''}
+                  onChange={(e) => {
+                    void onUpdateBinding(agentId, {
+                      fallbackModel: e.target.value.trim() || null
+                    })
+                  }}
+                />
+              )}
+            </div>
           </div>
         )
       ) : null}

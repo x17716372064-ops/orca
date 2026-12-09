@@ -200,6 +200,7 @@ describe('relay gateway server', () => {
           activeProfileId: null,
           autoFallbackToRelay: true,
           fallbackProfileId: 'p-fallback',
+          fallbackModel: 'explicit-relay-model',
           profiles: [relayProfile]
         },
         'sess-failover'
@@ -229,6 +230,7 @@ describe('relay gateway server', () => {
       })
       expect(okRes.status).toBe(200)
       expect(relayUp.requests).toHaveLength(1)
+      expect(JSON.parse(relayUp.requests[0]!.body).model).toBe('explicit-relay-model')
 
       // 3. During cooldown, goes directly to relay without hitting official again
       const countBeforeCooldownReq = officialRequests.length

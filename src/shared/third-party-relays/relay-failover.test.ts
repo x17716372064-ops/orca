@@ -169,6 +169,7 @@ describe('relay-failover', () => {
           profileIds: ['p1'],
           autoFallbackToRelay: true,
           fallbackProfileId: 'p1',
+          fallbackModel: 'custom-explicit-fallback',
           envOverrides: {},
           argsOverride: [],
           enabled: true,
@@ -187,6 +188,7 @@ describe('relay-failover', () => {
     expect(botA.shouldInject).toBe(false)
     expect(botA.autoFallbackToRelay).toBe(true)
     expect(botA.fallbackProfileId).toBe('p1')
+    expect(botA.fallbackModel).toBe('custom-explicit-fallback')
 
     const botB = resolveRelayConfigForLaunch(config, {
       agentId: 'claude',

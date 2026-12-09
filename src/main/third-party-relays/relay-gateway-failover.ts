@@ -1,12 +1,17 @@
 import type http from 'node:http'
 import {
-  isQuotaExhaustedResponse,
   resolveFallbackModelForProfile,
   sanitizeRelayHeadersFromOfficial
 } from '../../shared/third-party-relays/relay-failover'
 import { normalizeRelayBaseUrl } from '../../shared/third-party-relays/relay-text'
 import type { RelayProfile } from '../../shared/third-party-relays/relay-types'
 import { getCachedRelaySecret } from './relay-secret-store'
+export {
+  filterUpstreamResponseHeaders,
+  peekSseFirstFrame,
+  pipeWebResponse,
+  readLimitedResponseBody
+} from './relay-gateway-stream'
 
 export function buildUpstreamUrl(baseUrl: string, upstreamPath: string): string {
   const cleanBase = normalizeRelayBaseUrl(baseUrl)
@@ -187,6 +192,8 @@ export function buildFallbackRequestPayload(args: {
   parsedBodyJson: Record<string, unknown> | null
   rawBody: Buffer | undefined
   apiKey: string
+  explicitFallbackModel?: string | null
+  preferredProfileId?: string | null
 }): { headers: Record<string, string>; body: Buffer | undefined; modelUsed: string | null } {
   const headers = { ...args.baseHeaders }
   sanitizeRelayHeadersFromOfficial(headers)
@@ -205,7 +212,15 @@ export function buildFallbackRequestPayload(args: {
   if (args.parsedBodyJson) {
     const officialModel =
       typeof args.parsedBodyJson.model === 'string' ? args.parsedBodyJson.model : null
-    const matchedModel = resolveFallbackModelForProfile(officialModel, args.profile)
+    const explicit = args.explicitFallbackModel?.trim() || null
+    const useExplicit =
+      Boolean(explicit) &&
+      (!args.preferredProfileId ||
+        args.profile.id === args.preferredProfileId ||
+        (args.profile.cachedModels ?? []).includes(explicit!))
+    const matchedModel = useExplicit
+      ? explicit
+      : resolveFallbackModelForProfile(officialModel, args.profile)
     if (matchedModel) {
       modelUsed = matchedModel
       const cloned = { ...args.parsedBodyJson, model: matchedModel }
@@ -215,92 +230,4 @@ export function buildFallbackRequestPayload(args: {
     }
   }
   return { headers, body, modelUsed }
-}
-
-export async function readLimitedResponseBody(
-  res: Response,
-  maxBytes = 65_536
-): Promise<{ text: string; buffer: Buffer }> {
-  if (!res.body) {
-    return { text: '', buffer: Buffer.alloc(0) }
-  }
-  const reader = res.body.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  try {
-    while (total < maxBytes) {
-      const { value, done } = await reader.read()
-      if (done) {
-        break
-      }
-      if (value && value.byteLength > 0) {
-        const remaining = maxBytes - total
-        const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value
-        chunks.push(slice)
-        total += slice.byteLength
-        if (value.byteLength > remaining) {
-          break
-        }
-      }
-    }
-  } finally {
-    void reader.cancel().catch(() => undefined)
-  }
-  const buffer = Buffer.concat(chunks.map((c) => Buffer.from(c)))
-  return { text: buffer.toString('utf8'), buffer }
-}
-
-export async function peekSseFirstFrame(
-  res: Response,
-  maxBytes = 16_384,
-  timeoutMs = 3000
-): Promise<{
-  isQuotaError: boolean
-  firstFrameText: string
-  bufferedChunks: Uint8Array[]
-  reader: ReadableStreamDefaultReader<Uint8Array> | null
-}> {
-  if (!res.body) {
-    return { isQuotaError: false, firstFrameText: '', bufferedChunks: [], reader: null }
-  }
-  const reader = res.body.getReader()
-  const bufferedChunks: Uint8Array[] = []
-  let combined = ''
-  let total = 0
-  const deadline = Date.now() + timeoutMs
-
-  while (total < maxBytes) {
-    const remainingMs = deadline - Date.now()
-    if (remainingMs <= 0) {
-      break
-    }
-    const readResult = await Promise.race([
-      reader.read(),
-      new Promise<{ timeout: true }>((resolve) =>
-        setTimeout(() => resolve({ timeout: true }), remainingMs)
-      )
-    ])
-    if ('timeout' in readResult || readResult.done) {
-      break
-    }
-    if (readResult.value && readResult.value.byteLength > 0) {
-      bufferedChunks.push(readResult.value)
-      total += readResult.value.byteLength
-      combined += Buffer.from(readResult.value).toString('utf8')
-      if (combined.includes('\n\n') || combined.includes('\r\n\r\n')) {
-        break
-      }
-    }
-  }
-
-  const isQuotaError = isQuotaExhaustedResponse(200, combined)
-  if (isQuotaError) {
-    void reader.cancel().catch(() => undefined)
-  }
-  return {
-    isQuotaError,
-    firstFrameText: combined,
-    bufferedChunks,
-    reader: isQuotaError ? null : reader
-  }
 }

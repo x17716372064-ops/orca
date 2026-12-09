@@ -137,6 +137,7 @@ export function structuredAgentLaunchEnv(
         activeModelId,
         autoFallbackToRelay: Boolean(effectiveRelay.autoFallbackToRelay),
         fallbackProfileId: effectiveRelay.fallbackProfileId ?? null,
+        fallbackModel: effectiveRelay.fallbackModel ?? null,
         failoverActive: Boolean(sessionFailover),
         failoverProfileId: sessionFailover?.fallbackProfileId ?? null,
         failoverModelId: sessionFailover?.fallbackModel ?? null,

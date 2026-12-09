@@ -1,6 +1,4 @@
 import type http from 'node:http'
-import { Readable } from 'node:stream'
-import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import {
   isQuotaExhaustedResponse,
   isThinkingSignatureError,
@@ -13,7 +11,9 @@ import {
   buildUpstreamUrl,
   clearOfficialCooldown,
   evaluateCooldownDecision,
+  filterUpstreamResponseHeaders,
   peekSseFirstFrame,
+  pipeWebResponse,
   readLimitedResponseBody,
   recordOfficialCooldown,
   releaseOfficialProbe,
@@ -32,36 +32,12 @@ export type GatewayRouteState = {
   activeModelId?: string | null
   autoFallbackToRelay?: boolean
   fallbackProfileId?: string | null
+  fallbackModel?: string | null
   failoverActive?: boolean
   failoverProfileId?: string | null
   failoverModelId?: string | null
   hadFailoverTurns?: boolean
   profiles: RelayProfile[]
-}
-
-export function filterUpstreamResponseHeaders(
-  upstreamRes: Response
-): Record<string, string | string[]> {
-  const outHeaders: Record<string, string | string[]> = {}
-  upstreamRes.headers.forEach((value, key) => {
-    const lower = key.toLowerCase()
-    if (lower !== 'content-encoding' && lower !== 'transfer-encoding' && lower !== 'connection') {
-      outHeaders[key] = value
-    }
-  })
-  return outHeaders
-}
-
-export function pipeWebResponse(upstreamRes: Response, res: http.ServerResponse): void {
-  res.writeHead(upstreamRes.status, filterUpstreamResponseHeaders(upstreamRes))
-  if (upstreamRes.body) {
-    const nodeStream = Readable.fromWeb(
-      upstreamRes.body as unknown as WebReadableStream<Uint8Array>
-    )
-    nodeStream.pipe(res)
-  } else {
-    res.end()
-  }
 }
 
 async function pipePeekedSseResponse(
@@ -103,6 +79,8 @@ async function tryFallbackProfiles(args: {
   parsedBodyJson: Record<string, unknown> | null
   rawBody: Buffer | undefined
   signal: AbortSignal
+  explicitFallbackModel?: string | null
+  preferredProfileId?: string | null
   onFailoverSuccess: (profileId: string, modelUsed: string | null) => void
 }): Promise<Response | null> {
   let lastRes: Response | null = null
@@ -113,7 +91,9 @@ async function tryFallbackProfiles(args: {
       baseHeaders: args.baseHeaders,
       parsedBodyJson: args.parsedBodyJson,
       rawBody: args.rawBody,
-      apiKey
+      apiKey,
+      explicitFallbackModel: args.explicitFallbackModel,
+      preferredProfileId: args.preferredProfileId
     })
     const url = buildUpstreamUrl(candidate.baseUrl, args.upstreamPath)
     const response = await fetch(url, {
@@ -135,6 +115,8 @@ export async function forwardOfficialWithFailover(args: {
   route: GatewayRouteState
   storeProfiles: readonly RelayProfile[]
   autoFallbackOn: boolean
+  liveFallbackProfileId?: string | null
+  liveFallbackModel?: string | null
   upstreamPath: string
   method: string
   headers: Record<string, string>
@@ -146,8 +128,10 @@ export async function forwardOfficialWithFailover(args: {
 }): Promise<void> {
   const { route, storeProfiles, autoFallbackOn, upstreamPath, method, headers, parsedBodyJson } =
     args
+  const preferredProfileId = args.liveFallbackProfileId ?? route.fallbackProfileId ?? null
+  const explicitFallbackModel = args.liveFallbackModel ?? route.fallbackModel ?? null
   const candidates = autoFallbackOn
-    ? selectFallbackCandidates(route.profiles, storeProfiles, route.fallbackProfileId)
+    ? selectFallbackCandidates(route.profiles, storeProfiles, preferredProfileId)
     : []
   const cooldown = autoFallbackOn
     ? evaluateCooldownDecision(route.protocol, Date.now())
@@ -175,6 +159,8 @@ export async function forwardOfficialWithFailover(args: {
       parsedBodyJson,
       rawBody: args.bodyToSend,
       signal: args.signal,
+      explicitFallbackModel,
+      preferredProfileId,
       onFailoverSuccess
     })
     if (fallbackRes) {
@@ -256,6 +242,8 @@ export async function forwardOfficialWithFailover(args: {
         parsedBodyJson,
         rawBody: args.bodyToSend,
         signal: args.signal,
+        explicitFallbackModel,
+        preferredProfileId,
         onFailoverSuccess
       })
       if (fallbackRes) {
@@ -283,6 +271,8 @@ export async function forwardOfficialWithFailover(args: {
           parsedBodyJson,
           rawBody: args.bodyToSend,
           signal: args.signal,
+          explicitFallbackModel,
+          preferredProfileId,
           onFailoverSuccess
         })
         if (fallbackRes) {

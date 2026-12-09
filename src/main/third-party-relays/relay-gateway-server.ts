@@ -11,11 +11,11 @@ import {
   buildUpstreamUrl,
   clearOfficialCooldownsForTest,
   copySafeHeaders,
+  pipeWebResponse,
   stripPlaceholderAuth
 } from './relay-gateway-failover'
 import {
   forwardOfficialWithFailover,
-  pipeWebResponse,
   type GatewayRouteState
 } from './relay-gateway-official-handler'
 import { getCachedRelaySecret, getThirdPartyRelayStore } from './relay-secret-store'
@@ -88,22 +88,27 @@ function readRequestBody(req: http.IncomingMessage): Promise<Buffer> {
   })
 }
 
-function isLiveAutoFallbackEnabled(
+function resolveLiveAutoFallbackPolicy(
   route: GatewayRouteConfig,
   storeConfig: ThirdPartyRelayConfig | undefined
-): boolean {
+): { enabled: boolean; fallbackProfileId: string | null; fallbackModel: string | null } {
   if (!storeConfig) {
-    return Boolean(route.autoFallbackToRelay)
+    return {
+      enabled: Boolean(route.autoFallbackToRelay),
+      fallbackProfileId: route.fallbackProfileId ?? null,
+      fallbackModel: route.fallbackModel ?? null
+    }
   }
   const resolved = resolveRelayConfigForLaunch(storeConfig, {
     agentId: route.agentId,
     workspaceId: route.workspaceId ?? null,
     projectId: route.projectId ?? null
   })
-  if (resolved.source === 'paused' || resolved.source === 'direct') {
-    return Boolean(resolved.autoFallbackToRelay)
+  return {
+    enabled: Boolean(resolved.autoFallbackToRelay),
+    fallbackProfileId: resolved.fallbackProfileId ?? route.fallbackProfileId ?? null,
+    fallbackModel: resolved.fallbackModel ?? route.fallbackModel ?? null
   }
-  return Boolean(resolved.autoFallbackToRelay)
 }
 
 async function handleGatewayRequest(
@@ -160,8 +165,11 @@ async function handleGatewayRequest(
 
   const storeConfig = getThirdPartyRelayStore()?.getSettings().thirdPartyRelays
   const storeProfiles = storeConfig?.profiles ?? []
-  const autoFallbackOn =
-    !targetProfileId && !explicitEncodedModel && isLiveAutoFallbackEnabled(route, storeConfig)
+  const livePolicy =
+    !targetProfileId && !explicitEncodedModel
+      ? resolveLiveAutoFallbackPolicy(route, storeConfig)
+      : { enabled: false, fallbackProfileId: null, fallbackModel: null }
+  const autoFallbackOn = livePolicy.enabled
 
   const controller = new AbortController()
   req.on('close', () => {
@@ -220,6 +228,8 @@ async function handleGatewayRequest(
       route,
       storeProfiles,
       autoFallbackOn,
+      liveFallbackProfileId: livePolicy.fallbackProfileId,
+      liveFallbackModel: livePolicy.fallbackModel,
       upstreamPath,
       method: req.method ?? 'POST',
       headers,

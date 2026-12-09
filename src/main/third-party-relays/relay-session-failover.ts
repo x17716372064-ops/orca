@@ -87,7 +87,9 @@ export function tryActivateRelayFailoverForCuts(args: {
       sessionId: item.id,
       agentId: args.provider,
       fallbackProfileId: fallbackProfile.id,
-      fallbackModel: resolveFallbackModelForProfile(item.record?.options?.model, fallbackProfile),
+      fallbackModel:
+        resolved.fallbackModel?.trim() ||
+        resolveFallbackModelForProfile(item.record?.options?.model, fallbackProfile),
       officialResetsAt: resetAt,
       activatedAt: now
     })

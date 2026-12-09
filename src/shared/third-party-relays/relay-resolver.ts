@@ -38,6 +38,7 @@ function buildMatchedResolution(
     coexistWithOfficial?: boolean
     autoFallbackToRelay?: boolean
     fallbackProfileId?: string | null
+    fallbackModel?: string | null
     envOverrides?: Record<string, string>
     argsOverride?: string[]
   },
@@ -49,6 +50,7 @@ function buildMatchedResolution(
     entry.fallbackProfileId && profiles.some((p) => p.id === entry.fallbackProfileId)
       ? entry.fallbackProfileId
       : (profiles[0]?.id ?? null)
+  const fallbackModel = entry.fallbackModel?.trim() || null
 
   const parsed = selectedModel ? parseRelayModelId(selectedModel) : null
   if (parsed) {
@@ -61,6 +63,7 @@ function buildMatchedResolution(
       coexistWithOfficial: Boolean(entry.coexistWithOfficial),
       autoFallbackToRelay,
       fallbackProfileId,
+      fallbackModel,
       modelOverride: parsed.modelId,
       envOverrides: entry.envOverrides ?? {},
       argsOverride: entry.argsOverride ?? [],
@@ -77,6 +80,7 @@ function buildMatchedResolution(
       coexistWithOfficial: Boolean(entry.coexistWithOfficial),
       autoFallbackToRelay: true,
       fallbackProfileId,
+      fallbackModel,
       envOverrides: {},
       argsOverride: [],
       reason: '官方优先模式：默认直连官方，额度耗尽后自动切中转'

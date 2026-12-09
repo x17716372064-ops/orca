@@ -41,6 +41,7 @@ export type AgentRelayBinding = {
   coexistWithOfficial?: boolean
   autoFallbackToRelay?: boolean
   fallbackProfileId?: string | null
+  fallbackModel?: string | null
   envOverrides: Record<string, string>
   argsOverride: string[]
 }
@@ -61,6 +62,7 @@ export type ScopeRelayOverride = {
   coexistWithOfficial?: boolean
   autoFallbackToRelay?: boolean
   fallbackProfileId?: string | null
+  fallbackModel?: string | null
   envOverrides: Record<string, string>
   argsOverride: string[]
   enabled: boolean
@@ -109,6 +111,7 @@ export type ResolvedRelayConfig = {
   coexistWithOfficial?: boolean
   autoFallbackToRelay?: boolean
   fallbackProfileId?: string | null
+  fallbackModel?: string | null
   modelOverride?: string
   envOverrides: Record<string, string>
   argsOverride: string[]
