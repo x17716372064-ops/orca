@@ -95,7 +95,7 @@ async function tryFallbackProfiles(args: {
       explicitFallbackModel: args.explicitFallbackModel,
       preferredProfileId: args.preferredProfileId
     })
-    const url = buildUpstreamUrl(candidate.baseUrl, args.upstreamPath)
+    const url = buildUpstreamUrl(candidate.baseUrl, args.upstreamPath, true)
     const response = await fetch(url, {
       method: args.method,
       headers: payload.headers,

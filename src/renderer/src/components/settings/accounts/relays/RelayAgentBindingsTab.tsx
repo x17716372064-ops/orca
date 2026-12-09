@@ -14,6 +14,10 @@ import {
 import { autoFetchRelayProfileModels } from './apply-relay-model-catalog'
 import { RelayAgentFallbackControls } from './RelayAgentFallbackControls'
 import {
+  isRelayAutoFallbackSupported,
+  isThirdPartyRelaySupported
+} from '../../../../../../shared/third-party-relays/relay-foolproof'
+import {
   getRelayAgentLabel,
   RELAY_PROTOCOL_PRESETS
 } from '../../../../../../shared/third-party-relays/relay-presets'
@@ -199,7 +203,13 @@ export function RelayAgentBindingsTab({
               ) : null}
             </div>
 
-            {agentId !== 'dsh' ? (
+            {!isThirdPartyRelaySupported(agentId) ? (
+              <p className="rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                Antigravity 使用 Google
+                专有官方通道，暂不支持第三方中转或自动切中转；多账号切换请在上方开启「Switch
+                accounts automatically」。
+              </p>
+            ) : isRelayAutoFallbackSupported(agentId) ? (
               <RelayAgentFallbackControls
                 agentId={agentId}
                 binding={binding}

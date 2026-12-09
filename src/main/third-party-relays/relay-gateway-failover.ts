@@ -14,10 +14,20 @@ export {
   readLimitedResponseBody
 } from './relay-gateway-stream'
 
-export function buildUpstreamUrl(baseUrl: string, upstreamPath: string): string {
+const BARE_V1_RELAY_PATHS = new Set(['/chat/completions', '/responses', '/models'])
+
+export function buildUpstreamUrl(
+  baseUrl: string,
+  upstreamPath: string,
+  isRelayTarget = false
+): string {
   const cleanBase = normalizeRelayBaseUrl(baseUrl)
   if (cleanBase.endsWith('/v1') && upstreamPath.startsWith('/v1/')) {
     return `${cleanBase}${upstreamPath.slice('/v1'.length)}`
+  }
+  const barePath = upstreamPath.split('?')[0] ?? upstreamPath
+  if (isRelayTarget && !cleanBase.endsWith('/v1') && BARE_V1_RELAY_PATHS.has(barePath)) {
+    return `${cleanBase}/v1${upstreamPath}`
   }
   return `${cleanBase}${upstreamPath}`
 }
@@ -74,7 +84,7 @@ export function stripPlaceholderAuth(headers: Record<string, string>, placeholde
   }
 }
 
-export type GatewayProtocol = 'anthropic' | 'openai' | 'gemini'
+export type GatewayProtocol = 'anthropic' | 'openai' | 'gemini' | 'deepseek'
 
 export type OfficialCooldownState = {
   cooldownUntil: number
@@ -85,7 +95,8 @@ export type OfficialCooldownState = {
 const DEFAULT_OFFICIAL_UPSTREAM_BASES: Record<GatewayProtocol, string> = {
   anthropic: 'https://api.anthropic.com',
   openai: 'https://api.openai.com',
-  gemini: 'https://generativelanguage.googleapis.com'
+  gemini: 'https://generativelanguage.googleapis.com',
+  deepseek: 'https://api.deepseek.com'
 }
 
 let officialOverridesForTest: Partial<Record<GatewayProtocol, string>> | null = null

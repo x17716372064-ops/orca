@@ -12,7 +12,7 @@ import type {
 
 export type RelayFailoverStatus = {
   cooldowns: {
-    protocol: 'anthropic' | 'openai' | 'gemini'
+    protocol: 'anthropic' | 'openai' | 'gemini' | 'deepseek'
     cooldownUntil: number
     backoffLevel: number
   }[]
@@ -36,15 +36,15 @@ export type ThirdPartyRelaysApi = {
     profileId: string | null
     modelId: string
   }) => Promise<{ ok: boolean; gatewayUpdated: boolean }>
-  getSessionRoute: (
-    sessionId: string
-  ) => Promise<{
+  getSessionRoute: (sessionId: string) => Promise<{
     profileId: string | null
     modelId: string | null
     failoverActive?: boolean
   } | null>
   getFailoverStatus: () => Promise<RelayFailoverStatus>
-  clearOfficialCooldown: (protocol?: 'anthropic' | 'openai' | 'gemini') => Promise<{ ok: boolean }>
+  clearOfficialCooldown: (
+    protocol?: 'anthropic' | 'openai' | 'gemini' | 'deepseek'
+  ) => Promise<{ ok: boolean }>
 }
 
 export const thirdPartyRelaysApi: ThirdPartyRelaysApi = {

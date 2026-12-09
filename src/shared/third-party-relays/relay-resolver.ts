@@ -171,6 +171,16 @@ export function resolveRelayConfigForLaunch(
       reason: '全局中转总开关已暂停'
     }
   }
+  if (target.agentId === 'antigravity') {
+    return {
+      source: 'bypass',
+      shouldInject: false,
+      profile: null,
+      envOverrides: {},
+      argsOverride: [],
+      reason: 'Antigravity 使用专有官方通道，跳过第三方中转注入'
+    }
+  }
 
   const candidates = getAgentCandidates(target.agentId)
   const wsOverride = findMatchingOverride(

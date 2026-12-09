@@ -100,25 +100,35 @@ export function structuredAgentLaunchEnv(
   const profiles =
     effectiveRelay.profiles ?? (effectiveRelay.profile ? [effectiveRelay.profile] : [])
   const gatewayProtocol =
-    agent === 'claude' || agent === 'claude-agent-teams'
+    agent === 'claude' || agent === 'claude-agent-teams' || agent === 'droid'
       ? 'anthropic'
-      : agent === 'codex'
+      : agent === 'codex' ||
+          agent === 'opencode' ||
+          agent === 'opencode2' ||
+          agent === 'qwen-code' ||
+          agent === 'kimi' ||
+          agent === 'grok'
         ? 'openai'
         : agent === 'gemini'
           ? 'gemini'
-          : null
+          : agent === 'dsh'
+            ? 'deepseek'
+            : null
   const activeProfileId =
     effectiveRelay.shouldInject && effectiveRelay.profile ? effectiveRelay.profile.id : null
   const supportsOfficialGateway =
-    gatewayProtocol === 'anthropic' ||
-    (gatewayProtocol === 'openai' && Boolean(accountEnv.OPENAI_API_KEY?.trim())) ||
-    (gatewayProtocol === 'gemini' && Boolean(accountEnv.GEMINI_API_KEY?.trim()))
+    agent === 'codex'
+      ? Boolean(accountEnv.OPENAI_API_KEY?.trim())
+      : agent === 'gemini'
+        ? Boolean(accountEnv.GEMINI_API_KEY?.trim())
+        : gatewayProtocol !== null
   const useGateway = Boolean(
     sessionId &&
     gatewayPort &&
     gatewayProtocol &&
     profiles.length > 0 &&
-    (activeProfileId !== null || (effectiveRelay.autoFallbackToRelay && supportsOfficialGateway))
+    ((activeProfileId !== null && gatewayProtocol !== 'deepseek') ||
+      (activeProfileId === null && effectiveRelay.autoFallbackToRelay && supportsOfficialGateway))
   )
 
   if (useGateway && sessionId && gatewayPort && gatewayProtocol) {
@@ -164,6 +174,8 @@ export function structuredAgentLaunchEnv(
       if (activeProfileId) {
         relayEnv.GEMINI_API_KEY = RELAY_GATEWAY_PLACEHOLDER_KEY
       }
+    } else if (gatewayProtocol === 'deepseek') {
+      relayEnv = { ...relayEnv, DEEPSEEK_BASE_URL: gatewayUrl }
     }
   }
   const baseEnv = overlayEnvironmentVariables(

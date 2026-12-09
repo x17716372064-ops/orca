@@ -2,15 +2,72 @@ import { describe, expect, it } from 'vitest'
 import {
   getRelayFoolproofWarnings,
   isProtocolCompatibleForAgent,
+  isRelayAutoFallbackSupported,
+  isThirdPartyRelaySupported,
   sortProfilesByCompatibility
 } from './relay-foolproof'
+import { resolveRelayConfigForLaunch } from './relay-resolver'
+import type { ThirdPartyRelayConfig } from './relay-types'
 
 describe('relay-foolproof', () => {
+  it('enforces positive allowlist for auto-fallback and blocks antigravity relay injection', () => {
+    expect(isRelayAutoFallbackSupported('claude')).toBe(true)
+    expect(isRelayAutoFallbackSupported('codex')).toBe(true)
+    expect(isRelayAutoFallbackSupported('gemini')).toBe(true)
+    expect(isRelayAutoFallbackSupported('dsh')).toBe(true)
+    expect(isRelayAutoFallbackSupported('opencode')).toBe(true)
+    expect(isRelayAutoFallbackSupported('qwen-code')).toBe(true)
+    expect(isRelayAutoFallbackSupported('kimi')).toBe(true)
+    expect(isRelayAutoFallbackSupported('droid')).toBe(true)
+    expect(isRelayAutoFallbackSupported('grok')).toBe(true)
+
+    expect(isRelayAutoFallbackSupported('antigravity')).toBe(false)
+    expect(isThirdPartyRelaySupported('antigravity')).toBe(false)
+    expect(isRelayAutoFallbackSupported('custom-unknown-cli')).toBe(false)
+
+    const config: ThirdPartyRelayConfig = {
+      version: 1,
+      masterEnabled: true,
+      profiles: [
+        {
+          id: 'p1',
+          name: 'Claude Relay',
+          protocol: 'anthropic',
+          baseUrl: 'https://relay.example.com',
+          authMode: 'anthropic-token',
+          extraEnv: {},
+          extraArgs: [],
+          enabled: true,
+          cachedModels: ['claude-sonnet-4-6'],
+          updatedAt: 1
+        }
+      ],
+      bindings: {
+        antigravity: {
+          agentId: 'antigravity',
+          enabled: true,
+          profileId: 'p1',
+          autoFallbackToRelay: true,
+          envOverrides: {},
+          argsOverride: []
+        }
+      },
+      overrides: [],
+      customAgents: []
+    }
+    const agyResolved = resolveRelayConfigForLaunch(config, { agentId: 'antigravity' })
+    expect(agyResolved.shouldInject).toBe(false)
+    expect(agyResolved.autoFallbackToRelay).toBeUndefined()
+  })
+
   it('detects agent protocol compatibility and sorts compatible profiles first', () => {
     expect(isProtocolCompatibleForAgent('claude', 'anthropic')).toBe(true)
     expect(isProtocolCompatibleForAgent('claude', 'openai')).toBe(false)
     expect(isProtocolCompatibleForAgent('codex', 'openai')).toBe(true)
     expect(isProtocolCompatibleForAgent('codex', 'anthropic')).toBe(false)
+    expect(isProtocolCompatibleForAgent('dsh', 'deepseek')).toBe(true)
+    expect(isProtocolCompatibleForAgent('qwen-code', 'openai')).toBe(true)
+    expect(isProtocolCompatibleForAgent('antigravity', 'anthropic')).toBe(false)
     expect(isProtocolCompatibleForAgent('claude', 'custom')).toBe(true)
 
     const sorted = sortProfilesByCompatibility('claude', [

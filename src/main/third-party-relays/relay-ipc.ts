@@ -159,6 +159,7 @@ export function registerThirdPartyRelayHandlers(): void {
       clearOfficialCooldown('anthropic')
       clearOfficialCooldown('openai')
       clearOfficialCooldown('gemini')
+      clearOfficialCooldown('deepseek')
     }
     return { ok: true }
   })

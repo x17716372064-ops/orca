@@ -1,11 +1,40 @@
 import type { RelayProfile, RelayProtocol } from './relay-types'
 
+const RELAY_AUTO_FALLBACK_SUPPORTED_AGENTS = new Set([
+  'claude',
+  'claude-agent-teams',
+  'codex',
+  'gemini',
+  'dsh',
+  'opencode',
+  'opencode2',
+  'qwen-code',
+  'kimi',
+  'droid',
+  'grok'
+])
+
 const EXPECTED_PROTOCOLS_BY_AGENT: Record<string, readonly RelayProtocol[]> = {
   claude: ['anthropic', 'custom'],
   'claude-agent-teams': ['anthropic', 'custom'],
   codex: ['openai', 'custom'],
   gemini: ['gemini', 'custom'],
-  dsh: ['deepseek', 'openai', 'anthropic', 'custom']
+  dsh: ['deepseek', 'openai', 'anthropic', 'custom'],
+  opencode: ['openai', 'anthropic', 'custom'],
+  opencode2: ['openai', 'anthropic', 'custom'],
+  'qwen-code': ['openai', 'custom'],
+  kimi: ['openai', 'anthropic', 'custom'],
+  droid: ['anthropic', 'openai', 'custom'],
+  grok: ['openai', 'custom'],
+  antigravity: []
+}
+
+export function isThirdPartyRelaySupported(agentId: string): boolean {
+  return agentId !== 'antigravity'
+}
+
+export function isRelayAutoFallbackSupported(agentId: string): boolean {
+  return RELAY_AUTO_FALLBACK_SUPPORTED_AGENTS.has(agentId)
 }
 
 export function isProtocolCompatibleForAgent(agentId: string, protocol: RelayProtocol): boolean {

@@ -15,6 +15,8 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import {
   getRelayFoolproofWarnings,
   isProtocolCompatibleForAgent,
+  isRelayAutoFallbackSupported,
+  isThirdPartyRelaySupported,
   sortProfilesByCompatibility
 } from '../../../../../shared/third-party-relays/relay-foolproof'
 import { createDefaultThirdPartyRelayConfig } from '../../../../../shared/third-party-relays/relay-presets'
@@ -146,7 +148,8 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
   const scopeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const currentOverride = readCurrentBotOverride(config, scopeId, bot.agent)
   const mode = resolveBotRelayMode(currentOverride)
-  const supportsGatewayFallback = bot.agent !== 'dsh'
+  const supportsRelay = isThirdPartyRelaySupported(bot.agent)
+  const supportsGatewayFallback = isRelayAutoFallbackSupported(bot.agent)
 
   const activeProfileId =
     currentOverride?.fallbackProfileId ?? currentOverride?.profileId ?? sortedProfiles[0]?.id ?? ''
@@ -175,6 +178,33 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
         patch
       })
     })
+  }
+
+  if (!supportsRelay) {
+    return (
+      <SettingsInsetGroup title="中转与额度兜底（仅当前 Bot）">
+        <div className="space-y-2 px-3 py-2.5 text-xs">
+          <p className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+            Antigravity 智能体使用 Google 专有官方通道，无法切至第三方 Anthropic/OpenAI
+            中转。如需官方额度耗尽自动切中转，请使用 Claude / Codex / Gemini / DeepSeek
+            等标准智能体；Antigravity 多账号可在账户设置中开启自动切号。
+          </p>
+          {currentOverride ? (
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs"
+                onClick={() => saveOverride('global')}
+              >
+                清除残留中转配置
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </SettingsInsetGroup>
+    )
   }
 
   return (
