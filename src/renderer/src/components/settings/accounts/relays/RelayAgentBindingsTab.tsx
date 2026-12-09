@@ -76,6 +76,17 @@ export function RelayAgentBindingsTab({
               <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                 <span className="text-sm font-medium">{getRelayAgentLabel(agentId)}</span>
                 <span className="text-xs text-muted-foreground">({agentId})</span>
+                {binding.enabled &&
+                binding.autoFallbackToRelay &&
+                isRelayAutoFallbackSupported(agentId) ? (
+                  <Badge variant="default" className="text-[10px]">
+                    官方优先兜底
+                  </Badge>
+                ) : binding.enabled && binding.coexistWithOfficial ? (
+                  <Badge variant="secondary" className="text-[10px]">
+                    共存模式
+                  </Badge>
+                ) : null}
                 {binding.enabled && selectedProfiles.some((p) => p.enabled) ? (
                   selectedProfiles
                     .filter((p) => p.enabled)

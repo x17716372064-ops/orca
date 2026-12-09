@@ -1,11 +1,18 @@
 import type http from 'node:http'
 import {
+  applyRelayRequestOptions,
   resolveFallbackModelForProfile,
   sanitizeRelayHeadersFromOfficial
 } from '../../shared/third-party-relays/relay-failover'
 import { isProtocolCompatibleForAgent } from '../../shared/third-party-relays/relay-foolproof'
+import { resolveRelayConfigForLaunch } from '../../shared/third-party-relays/relay-resolver'
 import { normalizeRelayBaseUrl } from '../../shared/third-party-relays/relay-text'
-import type { RelayProfile } from '../../shared/third-party-relays/relay-types'
+import type {
+  RelayEffortLevel,
+  RelayFastMode,
+  RelayProfile,
+  ThirdPartyRelayConfig
+} from '../../shared/third-party-relays/relay-types'
 import { getCachedRelaySecret } from './relay-secret-store'
 export {
   filterUpstreamResponseHeaders,
@@ -15,6 +22,48 @@ export {
 } from './relay-gateway-stream'
 
 const BARE_V1_RELAY_PATHS = new Set(['/chat/completions', '/responses', '/models'])
+
+export function resolveLiveAutoFallbackPolicy(
+  route: {
+    agentId: string
+    workspaceId?: string | null
+    projectId?: string | null
+    autoFallbackToRelay?: boolean
+    fallbackProfileId?: string | null
+    fallbackModel?: string | null
+    fallbackEffort?: RelayEffortLevel | null
+    fallbackFastMode?: RelayFastMode | null
+  },
+  storeConfig: ThirdPartyRelayConfig | undefined
+): {
+  enabled: boolean
+  fallbackProfileId: string | null
+  fallbackModel: string | null
+  fallbackEffort: RelayEffortLevel | null
+  fallbackFastMode: RelayFastMode | null
+} {
+  if (!storeConfig) {
+    return {
+      enabled: Boolean(route.autoFallbackToRelay),
+      fallbackProfileId: route.fallbackProfileId ?? null,
+      fallbackModel: route.fallbackModel ?? null,
+      fallbackEffort: route.fallbackEffort ?? null,
+      fallbackFastMode: route.fallbackFastMode ?? null
+    }
+  }
+  const resolved = resolveRelayConfigForLaunch(storeConfig, {
+    agentId: route.agentId,
+    workspaceId: route.workspaceId ?? null,
+    projectId: route.projectId ?? null
+  })
+  return {
+    enabled: Boolean(resolved.autoFallbackToRelay),
+    fallbackProfileId: resolved.fallbackProfileId ?? route.fallbackProfileId ?? null,
+    fallbackModel: resolved.fallbackModel ?? route.fallbackModel ?? null,
+    fallbackEffort: resolved.fallbackEffort ?? route.fallbackEffort ?? null,
+    fallbackFastMode: resolved.fallbackFastMode ?? route.fallbackFastMode ?? null
+  }
+}
 
 export function buildUpstreamUrl(
   baseUrl: string,
@@ -206,9 +255,18 @@ export function buildFallbackRequestPayload(args: {
   parsedBodyJson: Record<string, unknown> | null
   rawBody: Buffer | undefined
   apiKey: string
+  upstreamPath?: string
   explicitFallbackModel?: string | null
   preferredProfileId?: string | null
-}): { headers: Record<string, string>; body: Buffer | undefined; modelUsed: string | null } {
+  fallbackEffort?: RelayEffortLevel | null
+  fallbackFastMode?: RelayFastMode | null
+}): {
+  headers: Record<string, string>
+  body: Buffer | undefined
+  modelUsed: string | null
+  injectedOptions: boolean
+  bodyWithoutOptions: Buffer | undefined
+} {
   const headers = { ...args.baseHeaders }
   sanitizeRelayHeadersFromOfficial(headers)
   if (args.apiKey) {
@@ -222,7 +280,9 @@ export function buildFallbackRequestPayload(args: {
   }
 
   let body = args.rawBody
+  let bodyWithoutOptions = args.rawBody
   let modelUsed: string | null = null
+  let injectedOptions = false
   if (args.parsedBodyJson) {
     const officialModel =
       typeof args.parsedBodyJson.model === 'string' ? args.parsedBodyJson.model : null
@@ -235,13 +295,31 @@ export function buildFallbackRequestPayload(args: {
     const matchedModel = useExplicit
       ? explicit
       : resolveFallbackModelForProfile(officialModel, args.profile)
+    let workingJson = matchedModel
+      ? { ...args.parsedBodyJson, model: matchedModel }
+      : args.parsedBodyJson
     if (matchedModel) {
       modelUsed = matchedModel
-      const cloned = { ...args.parsedBodyJson, model: matchedModel }
-      body = Buffer.from(JSON.stringify(cloned), 'utf8')
+    }
+    const baseBuffer = Buffer.from(JSON.stringify(workingJson), 'utf8')
+    bodyWithoutOptions = baseBuffer
+    const optResult = applyRelayRequestOptions(workingJson, {
+      protocol: args.profile.protocol,
+      upstreamPath: args.upstreamPath ?? '',
+      effort: args.fallbackEffort,
+      fastMode: args.fallbackFastMode
+    })
+    if (optResult.modified) {
+      workingJson = optResult.body
+      injectedOptions = true
+      body = Buffer.from(JSON.stringify(workingJson), 'utf8')
+    } else if (matchedModel) {
+      body = baseBuffer
+    }
+    if (matchedModel || optResult.modified) {
       delete headers['content-encoding']
       delete headers['Content-Encoding']
     }
   }
-  return { headers, body, modelUsed }
+  return { headers, body, modelUsed, injectedOptions, bodyWithoutOptions }
 }

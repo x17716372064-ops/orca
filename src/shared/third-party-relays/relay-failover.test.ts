@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applyRelayRequestOptions,
   isQuotaExhaustedResponse,
   isThinkingSignatureError,
+  isUnsupportedRelayOptionError,
   parseQuotaResetTimestamp,
   resolveFallbackModelForProfile,
   sanitizeRelayHeadersFromOfficial,
@@ -197,5 +199,37 @@ describe('relay-failover', () => {
     })
     expect(botB.source).toBe('bypass')
     expect(botB.autoFallbackToRelay).toBeUndefined()
+  })
+
+  it('applies effort and fastMode per protocol while skipping count_tokens', () => {
+    const anthropic = applyRelayRequestOptions(
+      { model: 'claude-sonnet-4-6', messages: [] },
+      { protocol: 'anthropic', upstreamPath: '/v1/messages', effort: 'high', fastMode: 'fast' }
+    )
+    expect(anthropic.modified).toBe(true)
+    expect(anthropic.body.output_config).toEqual({ effort: 'high' })
+    expect(anthropic.body.speed).toBe('fast')
+
+    const countTokens = applyRelayRequestOptions(
+      { model: 'claude-sonnet-4-6', messages: [] },
+      {
+        protocol: 'anthropic',
+        upstreamPath: '/v1/messages/count_tokens',
+        effort: 'high',
+        fastMode: 'fast'
+      }
+    )
+    expect(countTokens.modified).toBe(false)
+    expect(countTokens.body.speed).toBeUndefined()
+
+    const responses = applyRelayRequestOptions(
+      { model: 'gpt-5.4', input: 'hi' },
+      { protocol: 'openai', upstreamPath: '/v1/responses', effort: 'max', fastMode: 'fast' }
+    )
+    expect(responses.body.reasoning).toEqual({ effort: 'xhigh' })
+    expect(responses.body.service_tier).toBe('priority')
+
+    expect(isUnsupportedRelayOptionError(400, 'Extra inputs are not permitted: speed')).toBe(true)
+    expect(isUnsupportedRelayOptionError(400, 'Bad prompt format')).toBe(false)
   })
 })

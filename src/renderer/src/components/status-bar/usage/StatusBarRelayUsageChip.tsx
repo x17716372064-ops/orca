@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Badge } from '@/components/ui/badge'
 import { formatUsageCost, formatUsageTokens } from '@/components/stats/usage-overview-model'
+import { toast } from 'sonner'
 import type { RelayUsageSummary } from '../../../../../shared/third-party-relays/relay-usage-types'
 import type { RelayFailoverStatus } from '../../../../../preload/api/third-party-relays-bridge'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
@@ -60,6 +61,7 @@ export function StatusBarRelayUsageChip({
   const hasData = (summary?.totalTurns ?? 0) > 0
   const hasFailover =
     (failover?.cooldowns.length ?? 0) > 0 || (failover?.sessionFailovers.length ?? 0) > 0
+  const failoverName = failover?.sessionFailovers[0]?.profileName
   const label = hasData
     ? `今日 ${formatUsageCost(summary!.estimatedCostUsd)} · ${formatUsageTokens(summary!.totalTokens)}${
         summary!.avgOutputTps > 0 ? ` · ${summary!.avgOutputTps}t/s` : ''
@@ -77,8 +79,8 @@ export function StatusBarRelayUsageChip({
           <Activity className={`size-3 shrink-0 ${hasFailover ? 'text-amber-500' : ''}`} />
           <span className="tabular-nums">{label}</span>
           {hasFailover ? (
-            <span className="rounded bg-amber-500/15 px-1 text-[10px] text-amber-600 dark:text-amber-400">
-              兜底中
+            <span className="max-w-28 truncate rounded bg-amber-500/15 px-1 text-[10px] text-amber-600 dark:text-amber-400">
+              ⚡{failoverName ? `兜底:${failoverName}` : '兜底中'}
             </span>
           ) : null}
         </button>
@@ -167,6 +169,7 @@ export function StatusBarRelayUsageChip({
                   type="button"
                   onClick={() => {
                     void window.api?.thirdPartyRelays?.clearOfficialCooldown?.().then(() => {
+                      toast.success('已清除官方冷却状态，下一条消息将尝试切回官方')
                       void refresh()
                     })
                   }}

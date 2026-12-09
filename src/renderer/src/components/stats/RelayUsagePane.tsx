@@ -47,6 +47,7 @@ export function RelayUsagePane(): React.JSX.Element {
   const [agentFilter, setAgentFilter] = useState<string>('all')
   const [summary, setSummary] = useState<RelayUsageSummary | null>(null)
   const [loading, setLoading] = useState(false)
+  const [confirmClear, setConfirmClear] = useState(false)
 
   const loadSummary = useCallback(async () => {
     const api = window.api?.thirdPartyRelays
@@ -67,6 +68,12 @@ export function RelayUsagePane(): React.JSX.Element {
   }, [loadSummary])
 
   const handleClear = async () => {
+    if (!confirmClear) {
+      setConfirmClear(true)
+      window.setTimeout(() => setConfirmClear(false), 3000)
+      return
+    }
+    setConfirmClear(false)
     const api = window.api?.thirdPartyRelays
     if (!api?.clearUsageStats) {
       return
@@ -84,7 +91,7 @@ export function RelayUsagePane(): React.JSX.Element {
   const maxDayTokens = summary?.daily.reduce((m, d) => Math.max(m, d.totalTokens), 0) ?? 0
   const contextRatioText =
     summary && summary.peakContextWindowTokens > 0
-      ? `（窗口 ${Math.round((summary.peakContextTokens / summary.peakContextWindowTokens) * 100)}%）`
+      ? `（峰值 ${formatUsageTokens(summary.peakContextWindowTokens)}）`
       : ''
 
   return (
@@ -154,13 +161,13 @@ export function RelayUsagePane(): React.JSX.Element {
           </Button>
           <Button
             type="button"
-            variant="ghost"
+            variant={confirmClear ? 'destructive' : 'ghost'}
             size="sm"
-            className="h-8 px-2 text-xs text-muted-foreground hover:text-destructive"
+            className="h-8 px-2 text-xs"
             onClick={() => void handleClear()}
           >
             <Trash2 className="mr-1 size-3.5" />
-            清空
+            {confirmClear ? '确认清空?' : '清空'}
           </Button>
         </div>
       </div>

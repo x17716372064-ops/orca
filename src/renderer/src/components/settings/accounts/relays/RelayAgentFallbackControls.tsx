@@ -12,6 +12,7 @@ import type {
   RelayProfile,
   RelaySecretMeta
 } from '../../../../../../shared/third-party-relays/relay-types'
+import { RelayOptionPills } from './RelayOptionPills'
 
 const AUTO_FIRST_VALUE = '__auto_first__'
 const AUTO_MATCH_MODEL_VALUE = '__auto_match__'
@@ -175,6 +176,18 @@ export function RelayAgentFallbackControls({
                 />
               )}
             </div>
+
+            <RelayOptionPills
+              effort={binding.fallbackEffort}
+              fastMode={binding.fallbackFastMode}
+              onChangeEffort={(nextEffort) =>
+                void onUpdateBinding(agentId, { fallbackEffort: nextEffort })
+              }
+              onChangeFastMode={(nextFast) =>
+                void onUpdateBinding(agentId, { fallbackFastMode: nextFast })
+              }
+            />
+
             {warnings.map((w) => (
               <p
                 key={w.message}

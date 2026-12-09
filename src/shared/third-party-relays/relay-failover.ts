@@ -1,4 +1,4 @@
-import type { RelayProfile } from './relay-types'
+import type { RelayEffortLevel, RelayFastMode, RelayProfile, RelayProtocol } from './relay-types'
 
 const DEFAULT_BACKOFF_MS = [5 * 60_000, 15 * 60_000, 30 * 60_000] as const
 
@@ -206,4 +206,105 @@ export function sanitizeRelayHeadersFromOfficial(headers: Record<string, string>
       delete headers[key]
     }
   }
+}
+
+function isInferenceEndpoint(upstreamPath: string): boolean {
+  const bare = (upstreamPath.split('?')[0] ?? upstreamPath).toLowerCase()
+  if (bare.includes('count_tokens')) {
+    return false
+  }
+  return (
+    bare.endsWith('/messages') ||
+    bare.endsWith('/responses') ||
+    bare.endsWith('/chat/completions') ||
+    bare.endsWith('/completions')
+  )
+}
+
+/** 按目标协议注入推理程度与 Fast 模式，自动跳过 count_tokens 等非推理端点。 */
+export function applyRelayRequestOptions(
+  bodyJson: Record<string, unknown>,
+  options: {
+    protocol: RelayProtocol
+    upstreamPath: string
+    effort?: RelayEffortLevel | null
+    fastMode?: RelayFastMode | null
+  }
+): { body: Record<string, unknown>; modified: boolean } {
+  const { protocol, upstreamPath, effort, fastMode } = options
+  if ((!effort && !fastMode) || !isInferenceEndpoint(upstreamPath)) {
+    return { body: bodyJson, modified: false }
+  }
+
+  const bare = (upstreamPath.split('?')[0] ?? upstreamPath).toLowerCase()
+  const next: Record<string, unknown> = { ...bodyJson }
+  let modified = false
+
+  if (protocol === 'anthropic' || bare.endsWith('/messages')) {
+    if (effort) {
+      const anthropicEffort = effort === 'xhigh' ? 'high' : effort
+      const existingCfg =
+        next.output_config && typeof next.output_config === 'object'
+          ? (next.output_config as Record<string, unknown>)
+          : {}
+      next.output_config = { ...existingCfg, effort: anthropicEffort }
+      modified = true
+    }
+    if (fastMode === 'fast') {
+      next.speed = 'fast'
+      modified = true
+    } else if (fastMode === 'standard' && 'speed' in next) {
+      delete next.speed
+      modified = true
+    }
+    return { body: next, modified }
+  }
+
+  if (bare.endsWith('/responses')) {
+    if (effort) {
+      const openaiEffort = effort === 'max' ? 'xhigh' : effort
+      const existingReasoning =
+        next.reasoning && typeof next.reasoning === 'object'
+          ? (next.reasoning as Record<string, unknown>)
+          : {}
+      next.reasoning = { ...existingReasoning, effort: openaiEffort }
+      modified = true
+    }
+  } else if (effort) {
+    next.reasoning_effort = effort === 'xhigh' || effort === 'max' ? 'high' : effort
+    modified = true
+  }
+
+  if (fastMode === 'fast') {
+    next.service_tier = 'priority'
+    modified = true
+  } else if (fastMode === 'standard' && 'service_tier' in next) {
+    delete next.service_tier
+    modified = true
+  }
+  return { body: next, modified }
+}
+
+/** 识别中转站不支持 speed / service_tier / output_config / reasoning_effort 的 400 报错。 */
+export function isUnsupportedRelayOptionError(status: number, bodyText: string): boolean {
+  if (status !== 400 && status !== 422) {
+    return false
+  }
+  return (
+    /(?:extra[_\s-]*inputs|unknown[_\s-]*field|unrecognized[_\s-]*key|unexpected[_\s-]*keyword|unsupported)/i.test(
+      bodyText
+    ) && /(?:speed|service_tier|output_config|reasoning_effort|reasoning)/i.test(bodyText)
+  )
+}
+
+/** 从请求体剥离额外注入的 Fast/Effort 扩展参数以便兼容不支持的第三方中转。 */
+export function stripRelayRequestOptions(
+  bodyJson: Record<string, unknown>
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...bodyJson }
+  delete next.speed
+  delete next.service_tier
+  delete next.output_config
+  delete next.reasoning_effort
+  return next
 }

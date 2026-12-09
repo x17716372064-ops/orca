@@ -282,4 +282,74 @@ describe('relay gateway server', () => {
       await relayUp.close()
     }
   })
+
+  it('injects effort and fastMode on relay and auto-strips them on 400 unsupported field', async () => {
+    const seenBodies: Record<string, unknown>[] = []
+    const srv = await new Promise<{ url: string; close: () => Promise<void> }>((resolve) => {
+      const server = http.createServer((req, res) => {
+        const chunks: Buffer[] = []
+        req.on('data', (c: Buffer) => chunks.push(c))
+        req.on('end', () => {
+          const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<
+            string,
+            unknown
+          >
+          seenBodies.push(parsed)
+          if (parsed.speed === 'fast') {
+            res.writeHead(400, { 'content-type': 'application/json' })
+            res.end(JSON.stringify({ error: { message: 'Extra inputs are not permitted: speed' } }))
+            return
+          }
+          res.writeHead(200, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ ok: true }))
+        })
+      })
+      server.listen(0, '127.0.0.1', () => {
+        resolve({
+          url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+          close: () => new Promise<void>((r) => server.close(() => r()))
+        })
+      })
+    })
+    try {
+      const port = await ensureRelayGatewayPort()
+      registerGatewayRoute(
+        'sess-opt',
+        {
+          agentId: 'claude',
+          protocol: 'anthropic',
+          activeProfileId: 'p-opt',
+          fallbackEffort: 'high',
+          fallbackFastMode: 'fast',
+          profiles: [
+            {
+              id: 'p-opt',
+              name: 'Relay Opt',
+              protocol: 'anthropic',
+              baseUrl: srv.url,
+              authMode: 'anthropic-token',
+              extraEnv: {},
+              extraArgs: [],
+              enabled: true,
+              cachedModels: ['claude-sonnet-4-6'],
+              updatedAt: 1
+            }
+          ]
+        },
+        'sess-opt'
+      )
+      const res = await fetch(`http://127.0.0.1:${port}/r/sess-opt/v1/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'claude-sonnet-4-6', messages: [] })
+      })
+      expect(res.status).toBe(200)
+      expect(seenBodies).toHaveLength(2)
+      expect(seenBodies[0]?.speed).toBe('fast')
+      expect(seenBodies[0]?.output_config).toEqual({ effort: 'high' })
+      expect(seenBodies[1]?.speed).toBeUndefined()
+    } finally {
+      await srv.close()
+    }
+  })
 })

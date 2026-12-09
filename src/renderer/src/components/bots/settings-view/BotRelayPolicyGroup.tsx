@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -21,11 +23,14 @@ import {
 } from '../../../../../shared/third-party-relays/relay-foolproof'
 import { createDefaultThirdPartyRelayConfig } from '../../../../../shared/third-party-relays/relay-presets'
 import type {
+  RelayEffortLevel,
+  RelayFastMode,
   RelaySecretMeta,
   ScopeRelayOverride,
   ThirdPartyRelayConfig
 } from '../../../../../shared/third-party-relays/relay-types'
 import { autoFetchRelayProfileModels } from '../../settings/accounts/relays/apply-relay-model-catalog'
+import { RelayOptionPills } from '../../settings/accounts/relays/RelayOptionPills'
 import { SettingsInsetGroup } from './BotSettingsRows'
 
 type BotRelayMode = 'global' | 'direct' | 'official-fallback' | 'relay'
@@ -62,6 +67,14 @@ function resolveBotRelayMode(override: ScopeRelayOverride | undefined): BotRelay
   return override.autoFallbackToRelay ? 'official-fallback' : 'relay'
 }
 
+type OverridePatch = {
+  profileId?: string | null
+  modelOverride?: string
+  fallbackModel?: string | null
+  fallbackEffort?: RelayEffortLevel | null
+  fallbackFastMode?: RelayFastMode | null
+}
+
 function buildUpdatedBotRelayConfig(args: {
   config: ThirdPartyRelayConfig
   bot: Bot
@@ -69,7 +82,7 @@ function buildUpdatedBotRelayConfig(args: {
   currentOverride: ScopeRelayOverride | undefined
   defaultProfileId: string | null
   nextMode: BotRelayMode
-  patch?: { profileId?: string | null; modelOverride?: string; fallbackModel?: string | null }
+  patch?: OverridePatch
 }): ThirdPartyRelayConfig {
   const { config, bot, scopeId, currentOverride, defaultProfileId, nextMode, patch } = args
   const others = config.overrides.filter(
@@ -82,10 +95,6 @@ function buildUpdatedBotRelayConfig(args: {
     patch?.profileId !== undefined
       ? patch.profileId
       : (currentOverride?.fallbackProfileId ?? currentOverride?.profileId ?? defaultProfileId)
-  const nextFallbackModel =
-    patch?.fallbackModel !== undefined
-      ? patch.fallbackModel
-      : (currentOverride?.fallbackModel ?? null)
   const nextOverride: ScopeRelayOverride = {
     id: currentOverride?.id ?? `bot-${bot.id}`,
     scopeType: 'workspace',
@@ -97,7 +106,24 @@ function buildUpdatedBotRelayConfig(args: {
     profileIds: nextMode === 'direct' || !chosenProfileId ? [] : [chosenProfileId],
     autoFallbackToRelay: nextMode === 'official-fallback',
     fallbackProfileId: nextMode === 'official-fallback' ? chosenProfileId : null,
-    fallbackModel: nextMode === 'official-fallback' ? nextFallbackModel : null,
+    fallbackModel:
+      nextMode === 'official-fallback'
+        ? patch?.fallbackModel !== undefined
+          ? patch.fallbackModel
+          : (currentOverride?.fallbackModel ?? null)
+        : null,
+    fallbackEffort:
+      nextMode === 'direct'
+        ? null
+        : patch?.fallbackEffort !== undefined
+          ? patch.fallbackEffort
+          : (currentOverride?.fallbackEffort ?? null),
+    fallbackFastMode:
+      nextMode === 'direct'
+        ? null
+        : patch?.fallbackFastMode !== undefined
+          ? patch.fallbackFastMode
+          : (currentOverride?.fallbackFastMode ?? null),
     modelOverride:
       patch?.modelOverride !== undefined ? patch.modelOverride : currentOverride?.modelOverride,
     envOverrides: currentOverride?.envOverrides ?? {},
@@ -163,10 +189,7 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
     fallbackModel: currentOverride?.fallbackModel
   })
 
-  const saveOverride = (
-    nextMode: BotRelayMode,
-    patch?: { profileId?: string | null; modelOverride?: string; fallbackModel?: string | null }
-  ) => {
+  const saveOverride = (nextMode: BotRelayMode, patch?: OverridePatch) => {
     void updateSettings({
       thirdPartyRelays: buildUpdatedBotRelayConfig({
         config,
@@ -179,6 +202,27 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
       })
     })
   }
+
+  const refreshModels = () => {
+    if (!activeProfile) {
+      return
+    }
+    setFetchingModels(true)
+    void autoFetchRelayProfileModels(activeProfile.id, (nextCfg) =>
+      updateSettings({ thirdPartyRelays: nextCfg })
+    )
+      .then((msg) => toast[msg ? 'success' : 'error'](msg ?? '未能拉取到模型列表'))
+      .finally(() => setFetchingModels(false))
+  }
+
+  const statusBadgeText =
+    mode === 'global'
+      ? '跟随全局'
+      : mode === 'direct'
+        ? '仅直连官方'
+        : mode === 'official-fallback'
+          ? `官方优先 · ${activeProfile?.name ?? '未选站'}`
+          : `固定中转 · ${activeProfile?.name ?? '未选站'}`
 
   if (!supportsRelay) {
     return (
@@ -211,7 +255,15 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
     <SettingsInsetGroup title="中转与额度兜底（仅当前 Bot）">
       <div className="space-y-2.5 px-3 py-2.5 text-xs">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-muted-foreground">线路策略</span>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-muted-foreground">线路策略</span>
+            <Badge
+              variant={mode === 'global' ? 'outline' : 'secondary'}
+              className="max-w-36 truncate text-[10px]"
+            >
+              {statusBadgeText}
+            </Badge>
+          </div>
           <Select value={mode} onValueChange={(val) => saveOverride(val as BotRelayMode)}>
             <SelectTrigger className="h-7 w-56 text-xs">
               <SelectValue />
@@ -276,36 +328,36 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
             {mode === 'official-fallback' ? (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted-foreground">兜底模型</span>
-                {activeModels.length > 0 ? (
-                  <Select
-                    value={
-                      currentOverride?.fallbackModel &&
-                      activeModels.includes(currentOverride.fallbackModel)
-                        ? currentOverride.fallbackModel
-                        : AUTO_MATCH_MODEL_VALUE
-                    }
-                    onValueChange={(val) =>
-                      saveOverride(mode, {
-                        fallbackModel: val === AUTO_MATCH_MODEL_VALUE ? null : val
-                      })
-                    }
-                  >
-                    <SelectTrigger className="h-7 w-56 text-xs">
-                      <SelectValue placeholder="自动匹配同官方模型" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={AUTO_MATCH_MODEL_VALUE}>
-                        自动匹配同官方模型（默认）
-                      </SelectItem>
-                      {activeModels.map((m) => (
-                        <SelectItem key={m} value={m}>
-                          {m}
+                <div className="flex w-56 items-center gap-1">
+                  {activeModels.length > 0 ? (
+                    <Select
+                      value={
+                        currentOverride?.fallbackModel &&
+                        activeModels.includes(currentOverride.fallbackModel)
+                          ? currentOverride.fallbackModel
+                          : AUTO_MATCH_MODEL_VALUE
+                      }
+                      onValueChange={(val) =>
+                        saveOverride(mode, {
+                          fallbackModel: val === AUTO_MATCH_MODEL_VALUE ? null : val
+                        })
+                      }
+                    >
+                      <SelectTrigger className="h-7 flex-1 text-xs">
+                        <SelectValue placeholder="自动匹配同官方模型" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={AUTO_MATCH_MODEL_VALUE}>
+                          自动匹配同官方模型（默认）
                         </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <div className="flex w-56 items-center gap-1">
+                        {activeModels.map((m) => (
+                          <SelectItem key={m} value={m}>
+                            {m}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
                     <Input
                       className="h-7 flex-1 text-xs"
                       placeholder="留空自动匹配"
@@ -314,29 +366,18 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
                         saveOverride(mode, { fallbackModel: e.target.value.trim() || null })
                       }
                     />
-                    {activeProfile ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={fetchingModels}
-                        className="h-7 px-2 text-[11px]"
-                        onClick={() => {
-                          setFetchingModels(true)
-                          void autoFetchRelayProfileModels(activeProfile.id, (nextCfg) =>
-                            updateSettings({ thirdPartyRelays: nextCfg })
-                          )
-                            .then((msg) =>
-                              toast[msg ? 'success' : 'error'](msg ?? '未能拉取到模型列表')
-                            )
-                            .finally(() => setFetchingModels(false))
-                        }}
-                      >
-                        {fetchingModels ? '拉取中' : '拉取模型'}
-                      </Button>
-                    ) : null}
-                  </div>
-                )}
+                  )}
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="outline"
+                    disabled={fetchingModels || !activeProfile}
+                    title="刷新该中转站模型列表"
+                    onClick={refreshModels}
+                  >
+                    <RefreshCw className={`size-3 ${fetchingModels ? 'animate-spin' : ''}`} />
+                  </Button>
+                </div>
               </div>
             ) : (
               <div className="flex items-center justify-between gap-2">
@@ -354,6 +395,13 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
                 />
               </div>
             )}
+
+            <RelayOptionPills
+              effort={currentOverride?.fallbackEffort}
+              fastMode={currentOverride?.fallbackFastMode}
+              onChangeEffort={(nextEffort) => saveOverride(mode, { fallbackEffort: nextEffort })}
+              onChangeFastMode={(nextFast) => saveOverride(mode, { fallbackFastMode: nextFast })}
+            />
           </div>
         ) : null}
 

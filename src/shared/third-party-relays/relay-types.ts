@@ -1,5 +1,8 @@
 export type RelayProtocol = 'anthropic' | 'openai' | 'gemini' | 'deepseek' | 'custom'
 
+export type RelayEffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+export type RelayFastMode = 'fast' | 'standard'
+
 export type RelayAuthMode =
   | 'anthropic-token'
   | 'anthropic-api-key'
@@ -42,6 +45,8 @@ export type AgentRelayBinding = {
   autoFallbackToRelay?: boolean
   fallbackProfileId?: string | null
   fallbackModel?: string | null
+  fallbackEffort?: RelayEffortLevel | null
+  fallbackFastMode?: RelayFastMode | null
   envOverrides: Record<string, string>
   argsOverride: string[]
 }
@@ -63,6 +68,8 @@ export type ScopeRelayOverride = {
   autoFallbackToRelay?: boolean
   fallbackProfileId?: string | null
   fallbackModel?: string | null
+  fallbackEffort?: RelayEffortLevel | null
+  fallbackFastMode?: RelayFastMode | null
   envOverrides: Record<string, string>
   argsOverride: string[]
   enabled: boolean
@@ -112,6 +119,8 @@ export type ResolvedRelayConfig = {
   autoFallbackToRelay?: boolean
   fallbackProfileId?: string | null
   fallbackModel?: string | null
+  fallbackEffort?: RelayEffortLevel | null
+  fallbackFastMode?: RelayFastMode | null
   modelOverride?: string
   envOverrides: Record<string, string>
   argsOverride: string[]

@@ -1,4 +1,10 @@
-import type { RelayProfile, ResolvedRelayConfig, ThirdPartyRelayConfig } from './relay-types'
+import type {
+  RelayEffortLevel,
+  RelayFastMode,
+  RelayProfile,
+  ResolvedRelayConfig,
+  ThirdPartyRelayConfig
+} from './relay-types'
 import {
   encodeRelayModelId,
   findEnabledProfiles,
@@ -39,6 +45,8 @@ function buildMatchedResolution(
     autoFallbackToRelay?: boolean
     fallbackProfileId?: string | null
     fallbackModel?: string | null
+    fallbackEffort?: RelayEffortLevel | null
+    fallbackFastMode?: RelayFastMode | null
     envOverrides?: Record<string, string>
     argsOverride?: string[]
   },
@@ -51,6 +59,8 @@ function buildMatchedResolution(
       ? entry.fallbackProfileId
       : (profiles[0]?.id ?? null)
   const fallbackModel = entry.fallbackModel?.trim() || null
+  const fallbackEffort = entry.fallbackEffort ?? null
+  const fallbackFastMode = entry.fallbackFastMode ?? null
 
   const parsed = selectedModel ? parseRelayModelId(selectedModel) : null
   if (parsed) {
@@ -64,6 +74,8 @@ function buildMatchedResolution(
       autoFallbackToRelay,
       fallbackProfileId,
       fallbackModel,
+      fallbackEffort,
+      fallbackFastMode,
       modelOverride: parsed.modelId,
       envOverrides: entry.envOverrides ?? {},
       argsOverride: entry.argsOverride ?? [],
@@ -81,6 +93,8 @@ function buildMatchedResolution(
       autoFallbackToRelay: true,
       fallbackProfileId,
       fallbackModel,
+      fallbackEffort,
+      fallbackFastMode,
       envOverrides: {},
       argsOverride: [],
       reason: '官方优先模式：默认直连官方，额度耗尽后自动切中转'
@@ -102,6 +116,9 @@ function buildMatchedResolution(
         coexistWithOfficial: Boolean(entry.coexistWithOfficial),
         autoFallbackToRelay,
         fallbackProfileId,
+        fallbackModel,
+        fallbackEffort,
+        fallbackFastMode,
         modelOverride: picked,
         envOverrides: entry.envOverrides ?? {},
         argsOverride: entry.argsOverride ?? [],
@@ -120,6 +137,9 @@ function buildMatchedResolution(
         coexistWithOfficial: true,
         autoFallbackToRelay,
         fallbackProfileId,
+        fallbackModel,
+        fallbackEffort,
+        fallbackFastMode,
         envOverrides: {},
         argsOverride: [],
         reason: '共存模式：所选为官方模型，直连官方'
@@ -135,6 +155,9 @@ function buildMatchedResolution(
     coexistWithOfficial: Boolean(entry.coexistWithOfficial),
     autoFallbackToRelay,
     fallbackProfileId,
+    fallbackModel,
+    fallbackEffort,
+    fallbackFastMode,
     modelOverride: entry.modelOverride,
     envOverrides: entry.envOverrides ?? {},
     argsOverride: entry.argsOverride ?? [],

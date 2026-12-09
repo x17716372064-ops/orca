@@ -1,17 +1,19 @@
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { gunzipSync } from 'node:zlib'
+import { applyRelayRequestOptions } from '../../shared/third-party-relays/relay-failover'
 import {
   parseRelayModelId,
   resolveRelayConfigForLaunch
 } from '../../shared/third-party-relays/relay-resolver'
-import type { ThirdPartyRelayConfig } from '../../shared/third-party-relays/relay-types'
+import { fetchWithOptionAutoStrip, readRequestBody } from './relay-gateway-stream'
 import {
   applyRelayAuthHeaders,
   buildUpstreamUrl,
   clearOfficialCooldownsForTest,
   copySafeHeaders,
   pipeWebResponse,
+  resolveLiveAutoFallbackPolicy,
   stripPlaceholderAuth
 } from './relay-gateway-failover'
 import {
@@ -79,38 +81,6 @@ export function getGatewayRoute(routeId: string): GatewayRouteConfig | undefined
   return routes.get(routeId)
 }
 
-function readRequestBody(req: http.IncomingMessage): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = []
-    req.on('data', (chunk: Buffer) => chunks.push(chunk))
-    req.on('end', () => resolve(Buffer.concat(chunks)))
-    req.on('error', reject)
-  })
-}
-
-function resolveLiveAutoFallbackPolicy(
-  route: GatewayRouteConfig,
-  storeConfig: ThirdPartyRelayConfig | undefined
-): { enabled: boolean; fallbackProfileId: string | null; fallbackModel: string | null } {
-  if (!storeConfig) {
-    return {
-      enabled: Boolean(route.autoFallbackToRelay),
-      fallbackProfileId: route.fallbackProfileId ?? null,
-      fallbackModel: route.fallbackModel ?? null
-    }
-  }
-  const resolved = resolveRelayConfigForLaunch(storeConfig, {
-    agentId: route.agentId,
-    workspaceId: route.workspaceId ?? null,
-    projectId: route.projectId ?? null
-  })
-  return {
-    enabled: Boolean(resolved.autoFallbackToRelay),
-    fallbackProfileId: resolved.fallbackProfileId ?? route.fallbackProfileId ?? null,
-    fallbackModel: resolved.fallbackModel ?? route.fallbackModel ?? null
-  }
-}
-
 async function handleGatewayRequest(
   req: http.IncomingMessage,
   res: http.ServerResponse
@@ -165,11 +135,8 @@ async function handleGatewayRequest(
 
   const storeConfig = getThirdPartyRelayStore()?.getSettings().thirdPartyRelays
   const storeProfiles = storeConfig?.profiles ?? []
-  const livePolicy =
-    !targetProfileId && !explicitEncodedModel
-      ? resolveLiveAutoFallbackPolicy(route, storeConfig)
-      : { enabled: false, fallbackProfileId: null, fallbackModel: null }
-  const autoFallbackOn = livePolicy.enabled
+  const livePolicy = resolveLiveAutoFallbackPolicy(route, storeConfig)
+  const autoFallbackOn = !targetProfileId && !explicitEncodedModel && livePolicy.enabled
 
   const controller = new AbortController()
   req.on('close', () => {
@@ -211,14 +178,39 @@ async function handleGatewayRequest(
       if (profile) {
         const apiKey = getCachedRelaySecret(profile.id) ?? ''
         applyRelayAuthHeaders(headers, profile, apiKey)
-        const upstreamUrl = buildUpstreamUrl(profile.baseUrl, upstreamPath)
-        const upstreamRes = await fetch(upstreamUrl, {
+        const upstreamUrl = buildUpstreamUrl(profile.baseUrl, upstreamPath, true)
+        const bodyWithoutOptions = bodyToSend
+        let injectedOptions = false
+        if (parsedBodyJson) {
+          const optRes = applyRelayRequestOptions(parsedBodyJson, {
+            protocol: profile.protocol,
+            upstreamPath,
+            effort: livePolicy.fallbackEffort,
+            fastMode: livePolicy.fallbackFastMode
+          })
+          if (optRes.modified) {
+            injectedOptions = true
+            bodyToSend = Buffer.from(JSON.stringify(optRes.body), 'utf8')
+            delete headers['content-encoding']
+            delete headers['Content-Encoding']
+          }
+        }
+        const attempt = await fetchWithOptionAutoStrip({
+          url: upstreamUrl,
           method: req.method ?? 'POST',
           headers,
-          body: bodyToSend ? new Uint8Array(bodyToSend) : undefined,
+          body: bodyToSend,
+          bodyWithoutOptions,
+          parsedBodyJson,
+          injectedOptions,
           signal: controller.signal
         })
-        pipeWebResponse(upstreamRes, res)
+        if (attempt.bufferedError) {
+          res.writeHead(attempt.bufferedError.status, attempt.bufferedError.headers)
+          res.end(attempt.bufferedError.buffer)
+          return
+        }
+        pipeWebResponse(attempt.response, res)
         return
       }
     }
@@ -230,6 +222,8 @@ async function handleGatewayRequest(
       autoFallbackOn,
       liveFallbackProfileId: livePolicy.fallbackProfileId,
       liveFallbackModel: livePolicy.fallbackModel,
+      liveFallbackEffort: livePolicy.fallbackEffort,
+      liveFallbackFastMode: livePolicy.fallbackFastMode,
       upstreamPath,
       method: req.method ?? 'POST',
       headers,

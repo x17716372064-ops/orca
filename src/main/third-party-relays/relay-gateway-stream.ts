@@ -1,7 +1,69 @@
 import type http from 'node:http'
 import { Readable } from 'node:stream'
 import type { ReadableStream as WebReadableStream } from 'node:stream/web'
-import { isQuotaExhaustedResponse } from '../../shared/third-party-relays/relay-failover'
+import {
+  isQuotaExhaustedResponse,
+  isUnsupportedRelayOptionError,
+  stripRelayRequestOptions
+} from '../../shared/third-party-relays/relay-failover'
+
+export function readRequestBody(req: http.IncomingMessage): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    req.on('data', (chunk: Buffer) => chunks.push(chunk))
+    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('error', reject)
+  })
+}
+
+export async function fetchWithOptionAutoStrip(args: {
+  url: string
+  method: string
+  headers: Record<string, string>
+  body: Buffer | undefined
+  bodyWithoutOptions?: Buffer | undefined
+  parsedBodyJson?: Record<string, unknown> | null
+  injectedOptions: boolean
+  signal: AbortSignal
+}): Promise<{
+  response: Response
+  bufferedError?: { status: number; headers: Record<string, string | string[]>; buffer: Buffer }
+}> {
+  const response = await fetch(args.url, {
+    method: args.method,
+    headers: args.headers,
+    body: args.body ? new Uint8Array(args.body) : undefined,
+    signal: args.signal
+  })
+  if (!args.injectedOptions || (response.status !== 400 && response.status !== 422)) {
+    return { response }
+  }
+  const errBody = await readLimitedResponseBody(response)
+  if (!isUnsupportedRelayOptionError(response.status, errBody.text)) {
+    return {
+      response,
+      bufferedError: {
+        status: response.status,
+        headers: filterUpstreamResponseHeaders(response),
+        buffer: errBody.buffer
+      }
+    }
+  }
+  let strippedBody = args.bodyWithoutOptions
+  if (!strippedBody && args.parsedBodyJson) {
+    strippedBody = Buffer.from(
+      JSON.stringify(stripRelayRequestOptions(args.parsedBodyJson)),
+      'utf8'
+    )
+  }
+  const retryRes = await fetch(args.url, {
+    method: args.method,
+    headers: args.headers,
+    body: strippedBody ? new Uint8Array(strippedBody) : undefined,
+    signal: args.signal
+  })
+  return { response: retryRes }
+}
 
 export function filterUpstreamResponseHeaders(
   upstreamRes: Response
@@ -59,6 +121,37 @@ export async function readLimitedResponseBody(
   }
   const buffer = Buffer.concat(chunks.map((c) => Buffer.from(c)))
   return { text: buffer.toString('utf8'), buffer }
+}
+
+export async function pipePeekedSseResponse(
+  upstreamRes: Response,
+  bufferedChunks: Uint8Array[],
+  reader: ReadableStreamDefaultReader<Uint8Array> | null,
+  res: http.ServerResponse
+): Promise<void> {
+  res.writeHead(upstreamRes.status, filterUpstreamResponseHeaders(upstreamRes))
+  for (const chunk of bufferedChunks) {
+    res.write(Buffer.from(chunk))
+  }
+  if (!reader) {
+    res.end()
+    return
+  }
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) {
+        break
+      }
+      if (value && value.byteLength > 0) {
+        res.write(Buffer.from(value))
+      }
+    }
+  } finally {
+    if (!res.writableEnded) {
+      res.end()
+    }
+  }
 }
 
 export async function peekSseFirstFrame(

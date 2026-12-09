@@ -5,7 +5,12 @@ import {
   parseQuotaResetTimestamp,
   stripThinkingBlocksForOfficialRetry
 } from '../../shared/third-party-relays/relay-failover'
-import type { RelayProfile } from '../../shared/third-party-relays/relay-types'
+import type {
+  RelayEffortLevel,
+  RelayFastMode,
+  RelayProfile
+} from '../../shared/third-party-relays/relay-types'
+import { fetchWithOptionAutoStrip, pipePeekedSseResponse } from './relay-gateway-stream'
 import {
   buildFallbackRequestPayload,
   buildUpstreamUrl,
@@ -33,6 +38,8 @@ export type GatewayRouteState = {
   autoFallbackToRelay?: boolean
   fallbackProfileId?: string | null
   fallbackModel?: string | null
+  fallbackEffort?: RelayEffortLevel | null
+  fallbackFastMode?: RelayFastMode | null
   failoverActive?: boolean
   failoverProfileId?: string | null
   failoverModelId?: string | null
@@ -40,35 +47,18 @@ export type GatewayRouteState = {
   profiles: RelayProfile[]
 }
 
-async function pipePeekedSseResponse(
-  upstreamRes: Response,
-  bufferedChunks: Uint8Array[],
-  reader: ReadableStreamDefaultReader<Uint8Array> | null,
-  res: http.ServerResponse
-): Promise<void> {
-  res.writeHead(upstreamRes.status, filterUpstreamResponseHeaders(upstreamRes))
-  for (const chunk of bufferedChunks) {
-    res.write(Buffer.from(chunk))
-  }
-  if (!reader) {
-    res.end()
+type FallbackAttemptResult = {
+  response: Response
+  bufferedError?: { status: number; headers: Record<string, string | string[]>; buffer: Buffer }
+}
+
+function sendFallbackAttemptResult(result: FallbackAttemptResult, res: http.ServerResponse): void {
+  if (result.bufferedError) {
+    res.writeHead(result.bufferedError.status, result.bufferedError.headers)
+    res.end(result.bufferedError.buffer)
     return
   }
-  try {
-    while (true) {
-      const { value, done } = await reader.read()
-      if (done) {
-        break
-      }
-      if (value && value.byteLength > 0) {
-        res.write(Buffer.from(value))
-      }
-    }
-  } finally {
-    if (!res.writableEnded) {
-      res.end()
-    }
-  }
+  pipeWebResponse(result.response, res)
 }
 
 async function tryFallbackProfiles(args: {
@@ -81,9 +71,11 @@ async function tryFallbackProfiles(args: {
   signal: AbortSignal
   explicitFallbackModel?: string | null
   preferredProfileId?: string | null
+  fallbackEffort?: RelayEffortLevel | null
+  fallbackFastMode?: RelayFastMode | null
   onFailoverSuccess: (profileId: string, modelUsed: string | null) => void
-}): Promise<Response | null> {
-  let lastRes: Response | null = null
+}): Promise<FallbackAttemptResult | null> {
+  let lastResult: FallbackAttemptResult | null = null
   for (const candidate of args.candidates) {
     const apiKey = getCachedRelaySecret(candidate.id) ?? ''
     const payload = buildFallbackRequestPayload({
@@ -92,23 +84,30 @@ async function tryFallbackProfiles(args: {
       parsedBodyJson: args.parsedBodyJson,
       rawBody: args.rawBody,
       apiKey,
+      upstreamPath: args.upstreamPath,
       explicitFallbackModel: args.explicitFallbackModel,
-      preferredProfileId: args.preferredProfileId
+      preferredProfileId: args.preferredProfileId,
+      fallbackEffort: args.fallbackEffort,
+      fallbackFastMode: args.fallbackFastMode
     })
     const url = buildUpstreamUrl(candidate.baseUrl, args.upstreamPath, true)
-    const response = await fetch(url, {
+    const attempt = await fetchWithOptionAutoStrip({
+      url,
       method: args.method,
       headers: payload.headers,
-      body: payload.body ? new Uint8Array(payload.body) : undefined,
+      body: payload.body,
+      bodyWithoutOptions: payload.bodyWithoutOptions,
+      parsedBodyJson: args.parsedBodyJson,
+      injectedOptions: payload.injectedOptions,
       signal: args.signal
     })
-    lastRes = response
-    if (response.ok) {
+    lastResult = attempt
+    if (attempt.response.ok) {
       args.onFailoverSuccess(candidate.id, payload.modelUsed)
-      return response
+      return attempt
     }
   }
-  return lastRes
+  return lastResult
 }
 
 export async function forwardOfficialWithFailover(args: {
@@ -117,6 +116,8 @@ export async function forwardOfficialWithFailover(args: {
   autoFallbackOn: boolean
   liveFallbackProfileId?: string | null
   liveFallbackModel?: string | null
+  liveFallbackEffort?: RelayEffortLevel | null
+  liveFallbackFastMode?: RelayFastMode | null
   upstreamPath: string
   method: string
   headers: Record<string, string>
@@ -130,6 +131,8 @@ export async function forwardOfficialWithFailover(args: {
     args
   const preferredProfileId = args.liveFallbackProfileId ?? route.fallbackProfileId ?? null
   const explicitFallbackModel = args.liveFallbackModel ?? route.fallbackModel ?? null
+  const fallbackEffort = args.liveFallbackEffort ?? route.fallbackEffort ?? null
+  const fallbackFastMode = args.liveFallbackFastMode ?? route.fallbackFastMode ?? null
   const candidates = autoFallbackOn
     ? selectFallbackCandidates(route.profiles, storeProfiles, preferredProfileId, route.agentId)
     : []
@@ -161,10 +164,12 @@ export async function forwardOfficialWithFailover(args: {
       signal: args.signal,
       explicitFallbackModel,
       preferredProfileId,
+      fallbackEffort,
+      fallbackFastMode,
       onFailoverSuccess
     })
     if (fallbackRes) {
-      pipeWebResponse(fallbackRes, args.res)
+      sendFallbackAttemptResult(fallbackRes, args.res)
       return
     }
   }
@@ -244,10 +249,12 @@ export async function forwardOfficialWithFailover(args: {
         signal: args.signal,
         explicitFallbackModel,
         preferredProfileId,
+        fallbackEffort,
+        fallbackFastMode,
         onFailoverSuccess
       })
       if (fallbackRes) {
-        pipeWebResponse(fallbackRes, args.res)
+        sendFallbackAttemptResult(fallbackRes, args.res)
         return
       }
     }
@@ -273,10 +280,12 @@ export async function forwardOfficialWithFailover(args: {
           signal: args.signal,
           explicitFallbackModel,
           preferredProfileId,
+          fallbackEffort,
+          fallbackFastMode,
           onFailoverSuccess
         })
         if (fallbackRes) {
-          pipeWebResponse(fallbackRes, args.res)
+          sendFallbackAttemptResult(fallbackRes, args.res)
           return
         }
       }

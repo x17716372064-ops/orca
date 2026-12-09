@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Globe, Layers, Plus, Trash2 } from 'lucide-react'
+import { Globe, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
@@ -9,7 +9,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/tabs'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import {
-  getRelayAgentLabel,
   normalizeThirdPartyRelayConfig,
   RELAY_PROTOCOL_PRESETS
 } from '../../../../../../shared/third-party-relays/relay-presets'
@@ -24,6 +23,7 @@ import type {
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { RelayAgentBindingsTab } from './RelayAgentBindingsTab'
 import { RelayProfileDialog } from './RelayProfileDialog'
+import { RelayScopeOverridesTab } from './RelayScopeOverridesTab'
 import { ScopeOverrideDialog } from './ScopeOverrideDialog'
 import {
   deriveRelayAgentIds,
@@ -281,100 +281,22 @@ export function ThirdPartyRelaysSection({
             )}
           </TabsContent>
 
-          <TabsContent value="scopes" className="mt-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-              <span>优先级：工作区覆盖 &gt; 项目覆盖 &gt; 全局代理配置</span>
-              <div className="flex items-center gap-2">
-                {activeWorktreeId ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setEditingOverride(null)
-                      setPresetScope({ type: 'workspace', id: activeWorktreeId })
-                      setScopeDialogOpen(true)
-                    }}
-                  >
-                    <Layers className="mr-1 size-3.5" />
-                    覆盖当前工作区
-                  </Button>
-                ) : null}
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setEditingOverride(null)
-                    setPresetScope(null)
-                    setScopeDialogOpen(true)
-                  }}
-                >
-                  <Plus className="mr-1 size-3.5" />
-                  新建覆盖规则
-                </Button>
-              </div>
-            </div>
-
-            {config.overrides.length === 0 ? (
-              <div className="rounded-md border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">
-                暂无项目或工作区覆盖规则。
-              </div>
-            ) : (
-              config.overrides.map((ov) => {
-                const relayName =
-                  config.profiles.find((p) => p.id === ov.profileId)?.name ?? '未知中转'
-                return (
-                  <div
-                    key={ov.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border bg-card/50 p-3"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="text-[10px]">
-                          {ov.scopeType === 'workspace' ? '工作区' : '项目'}
-                        </Badge>
-                        <span className="text-sm font-medium truncate">{ov.scopeLabel}</span>
-                        <Badge
-                          variant={ov.mode === 'direct' ? 'destructive' : 'secondary'}
-                          className="text-[10px]"
-                        >
-                          {ov.mode === 'direct' ? '强制直连' : relayName}
-                        </Badge>
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        生效代理：
-                        {ov.agentId === '*' ? '全部代理 (*)' : getRelayAgentLabel(ov.agentId)}
-                        {ov.modelOverride ? ` · 模型: ${ov.modelOverride}` : ''}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setEditingOverride(ov)
-                          setPresetScope(null)
-                          setScopeDialogOpen(true)
-                        }}
-                      >
-                        编辑
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="size-8 text-destructive"
-                        onClick={() => {
-                          void saveConfig({
-                            ...config,
-                            overrides: config.overrides.filter((item) => item.id !== ov.id)
-                          })
-                        }}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                )
-              })
-            )}
+          <TabsContent value="scopes">
+            <RelayScopeOverridesTab
+              config={config}
+              activeWorktreeId={activeWorktreeId}
+              onSaveConfig={saveConfig}
+              onOpenNew={(preset) => {
+                setEditingOverride(null)
+                setPresetScope(preset)
+                setScopeDialogOpen(true)
+              }}
+              onOpenEdit={(ov) => {
+                setEditingOverride(ov)
+                setPresetScope(null)
+                setScopeDialogOpen(true)
+              }}
+            />
           </TabsContent>
         </Tabs>
       </div>
