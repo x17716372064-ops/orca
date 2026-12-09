@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
+import { useRelaySessionModelChoices } from '../../../../settings/accounts/relays/apply-relay-model-catalog'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -85,6 +86,7 @@ function withPendingValue(
 function SessionOptionPopover(props: {
   demandModelCatalog?: () => void
   cliUpdate?: SessionOptionsCliUpdate
+  relayContext?: SessionOptionsSurface['relayContext']
   model: SessionOptionDescriptor
   options: readonly SessionOptionDescriptor[]
   isWorking: boolean
@@ -196,6 +198,7 @@ function SessionOptionPopover(props: {
       props.onSet(descriptor, value)
     }
   }
+  const relayModels = useRelaySessionModelChoices(model, props.relayContext, set)
   const act = (descriptor: SessionOptionDescriptor): void => {
     if (pendingIds.has(descriptor.id)) {
       return
@@ -306,12 +309,12 @@ function SessionOptionPopover(props: {
           <>
             {model.kind.type === 'select' && !model.action ? (
               <NativeChatModelCombobox
-                choices={model.kind.choices}
-                currentValue={model.fallbackModel ?? model.kind.currentValue}
+                choices={relayModels.choices}
+                currentValue={relayModels.currentValue}
                 readOnly={!model.settable}
                 readOnlyReason={modelReason}
                 busy={pendingIds.has(model.id)}
-                onSelect={(value) => set(model, value)}
+                onSelect={relayModels.selectModel}
                 cliUpdate={props.cliUpdate}
               />
             ) : (
@@ -387,6 +390,7 @@ function NativeChatSessionOptionPickersInner({
       <SessionOptionPopover
         demandModelCatalog={surface.demandModelCatalog}
         cliUpdate={surface.cliUpdate}
+        relayContext={surface.relayContext}
         model={model}
         options={options}
         isWorking={isWorking}

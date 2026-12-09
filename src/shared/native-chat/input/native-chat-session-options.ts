@@ -145,6 +145,12 @@ export type SessionOptionsSurface = {
   demandModelCatalog?: () => void
   /** Absent for Orca's own CLI copy and a Command override, and while no listed model needs an update. */
   cliUpdate?: SessionOptionsCliUpdate
+  /** Optional relay routing context for merging bound relay models in chat pickers. */
+  relayContext?: {
+    sessionId?: string
+    agent: string
+    worktree?: string | null
+  }
   /** Live local admission for a structured action, before consuming its composer trigger. */
   admits?: (id: string, value: SessionOptionValue) => boolean
   getSnapshot(): SessionOptionDescriptor[]

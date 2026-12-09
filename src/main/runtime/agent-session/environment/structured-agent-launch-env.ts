@@ -11,6 +11,11 @@ import {
   getCachedRelaySecret,
   getThirdPartyRelayStore
 } from '../../../third-party-relays/relay-secret-store'
+import {
+  getRelayGatewayPortSync,
+  registerGatewayRoute,
+  RELAY_GATEWAY_PLACEHOLDER_KEY
+} from '../../../third-party-relays/relay-gateway-server'
 
 export type StructuredAgentLaunchEnvSettings = Pick<
   GlobalSettings,
@@ -41,7 +46,8 @@ export function structuredAgentLaunchEnv(
   accountEnv: Readonly<Record<string, string>>,
   platform: NodeJS.Platform = process.platform,
   workspaceId?: string | null,
-  selectedModel?: string | null
+  selectedModel?: string | null,
+  sessionId?: string | null
 ): Record<string, string> {
   const agentEnv = isTuiAgent(agent) ? resolveTuiAgentLaunchEnv(agent, settings) : {}
   let projectId: string | null = null
@@ -59,7 +65,7 @@ export function structuredAgentLaunchEnv(
     projectId,
     selectedModel: selectedModel ?? null
   })
-  const relayEnv =
+  let relayEnv =
     resolvedRelay.shouldInject && resolvedRelay.profile
       ? buildRelayLaunchInjection(
           resolvedRelay,
@@ -68,6 +74,54 @@ export function structuredAgentLaunchEnv(
           agent
         ).env
       : {}
+
+  const gatewayPort = getRelayGatewayPortSync()
+  const profiles = resolvedRelay.profiles ?? (resolvedRelay.profile ? [resolvedRelay.profile] : [])
+  const gatewayProtocol =
+    agent === 'claude' || agent === 'claude-agent-teams'
+      ? 'anthropic'
+      : agent === 'codex'
+        ? 'openai'
+        : agent === 'gemini'
+          ? 'gemini'
+          : null
+  const useGateway =
+    Boolean(sessionId && gatewayPort && gatewayProtocol && profiles.length > 0) &&
+    (profiles.length > 1 ||
+      (gatewayProtocol !== 'openai' && Boolean(resolvedRelay.coexistWithOfficial)))
+
+  if (useGateway && sessionId && gatewayPort && gatewayProtocol) {
+    const activeProfileId =
+      resolvedRelay.shouldInject && resolvedRelay.profile ? resolvedRelay.profile.id : null
+    registerGatewayRoute(
+      sessionId,
+      { agentId: agent, protocol: gatewayProtocol, activeProfileId, profiles },
+      sessionId
+    )
+    const gatewayUrl = `http://127.0.0.1:${gatewayPort}/r/${encodeURIComponent(sessionId)}`
+    if (gatewayProtocol === 'anthropic') {
+      relayEnv = { ...relayEnv, ANTHROPIC_BASE_URL: gatewayUrl }
+      if (activeProfileId) {
+        relayEnv.ANTHROPIC_AUTH_TOKEN = RELAY_GATEWAY_PLACEHOLDER_KEY
+      } else {
+        delete relayEnv.ANTHROPIC_AUTH_TOKEN
+        delete relayEnv.ANTHROPIC_API_KEY
+      }
+    } else if (gatewayProtocol === 'openai' && activeProfileId) {
+      relayEnv = {
+        ...relayEnv,
+        OPENAI_BASE_URL: gatewayUrl,
+        OPENAI_API_KEY: RELAY_GATEWAY_PLACEHOLDER_KEY
+      }
+    } else if (gatewayProtocol === 'gemini') {
+      relayEnv = { ...relayEnv, GOOGLE_GEMINI_BASE_URL: gatewayUrl }
+      if (activeProfileId) {
+        relayEnv.GEMINI_API_KEY = RELAY_GATEWAY_PLACEHOLDER_KEY
+      } else {
+        delete relayEnv.GEMINI_API_KEY
+      }
+    }
+  }
   const baseEnv = overlayEnvironmentVariables(
     overlayEnvironmentVariables(
       configuredProxyEnvUnder(settings, [agentEnv, accountEnv, relayEnv]),

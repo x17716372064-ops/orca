@@ -136,6 +136,17 @@ export function useNativeChatStructuredComposerTransport(args: {
   const showsPromptSuggestions = useAppStore((state) =>
     nativeChatShowsPromptSuggestions(state.settings)
   )
+  const surfaceWithRelay = useMemo(
+    () => ({
+      ...controller.optionSurface,
+      relayContext: {
+        sessionId: props.sessionId,
+        agent: props.agent,
+        worktree: worktreeId
+      }
+    }),
+    [controller.optionSurface, props.sessionId, props.agent, worktreeId]
+  )
   return useMemo((): NativeChatStructuredComposerTransport => {
     const threadGoal = controller.threadGoal
     const mcpPanel = managesMcp
@@ -225,7 +236,7 @@ export function useNativeChatStructuredComposerTransport(args: {
       sendFollowUp: controller.sendFollowUp,
       steerInterrupts: controller.queuedMessages.steerInterrupts === true,
       ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
-      optionsSurface: controller.optionSurface,
+      optionsSurface: surfaceWithRelay,
       conversationCommands: controller.conversationCommands,
       compactInstructions: controller.compactInstructions,
       optionSnapshot: controller.optionSnapshot,
@@ -274,6 +285,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     setOptionPickerRequest,
     showsPromptSuggestions,
     starting,
+    surfaceWithRelay,
     transportEnabled
   ])
 }

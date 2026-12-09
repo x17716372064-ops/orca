@@ -109,10 +109,29 @@ export function registerStructuredSessionRelayAttribution(input: {
   })
   registerSessionUsageAttribution(input.sessionId, {
     agent: input.agent,
-    model: input.selectedModel?.trim() || '',
+    model: resolved.modelOverride?.trim() || input.selectedModel?.trim() || '',
     sourceType: resolved.shouldInject && resolved.profile ? 'relay' : 'official',
     relayId: resolved.shouldInject && resolved.profile ? resolved.profile.id : 'official',
     relayName: resolved.shouldInject && resolved.profile ? resolved.profile.name : '官方'
+  })
+}
+
+export function updateSessionUsageRoute(
+  sessionId: string,
+  profileId: string | null,
+  modelId: string,
+  relayName?: string
+): void {
+  const existing = resolveAttribution(sessionId)
+  if (!existing) {
+    return
+  }
+  registerSessionUsageAttribution(sessionId, {
+    ...existing,
+    model: modelId.trim() || existing.model,
+    sourceType: profileId ? 'relay' : 'official',
+    relayId: profileId ?? 'official',
+    relayName: profileId ? (relayName ?? existing.relayName) : '官方'
   })
 }
 

@@ -8,8 +8,10 @@ import { Switch } from '../../../ui/switch'
 import { Textarea } from '../../../ui/textarea'
 import {
   formatRelayEnvText,
+  getBindingProfileIds,
   parseRelayEnvText
 } from '../../../../../../shared/third-party-relays/relay-env-builder'
+import { autoFetchRelayProfileModels } from './apply-relay-model-catalog'
 import {
   getRelayAgentLabel,
   RELAY_PROTOCOL_PRESETS
@@ -25,12 +27,14 @@ export function RelayAgentBindingsTab({
   config,
   agentIds,
   onUpdateBinding,
-  onAddCustomAgent
+  onAddCustomAgent,
+  onSaveConfig
 }: {
   config: ThirdPartyRelayConfig
   agentIds: readonly string[]
   onUpdateBinding: (agentId: string, patch: Partial<AgentRelayBinding>) => Promise<void>
   onAddCustomAgent: (agentId: string) => Promise<void>
+  onSaveConfig?: (nextConfig: ThirdPartyRelayConfig) => Promise<void>
 }): React.JSX.Element {
   const [customAgentInput, setCustomAgentInput] = useState('')
   const [expandedAgentId, setExpandedAgentId] = useState<string | null>(null)
@@ -52,20 +56,29 @@ export function RelayAgentBindingsTab({
           envOverrides: {},
           argsOverride: []
         }
-        const boundProfile = config.profiles.find((p) => p.id === binding.profileId) ?? null
+        const selectedIds = getBindingProfileIds(binding)
+        const selectedProfiles = config.profiles.filter((p) => selectedIds.includes(p.id))
+        const boundProfile = selectedProfiles[0] ?? null
+        const allCachedModels = Array.from(
+          new Set(selectedProfiles.flatMap((p) => p.cachedModels ?? []))
+        )
         const isExpanded = expandedAgentId === agentId
         const envDraft = agentEnvDrafts[agentId] ?? formatRelayEnvText(binding.envOverrides)
 
         return (
           <div key={agentId} className="rounded-lg border bg-card/50 p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                 <span className="text-sm font-medium">{getRelayAgentLabel(agentId)}</span>
                 <span className="text-xs text-muted-foreground">({agentId})</span>
-                {binding.enabled && boundProfile?.enabled ? (
-                  <Badge variant="secondary" className="text-[10px]">
-                    {boundProfile.name}
-                  </Badge>
+                {binding.enabled && selectedProfiles.some((p) => p.enabled) ? (
+                  selectedProfiles
+                    .filter((p) => p.enabled)
+                    .map((p) => (
+                      <Badge key={p.id} variant="secondary" className="text-[10px]">
+                        {p.name}
+                      </Badge>
+                    ))
                 ) : (
                   <Badge variant="outline" className="text-[10px] text-muted-foreground">
                     直连官方
@@ -80,36 +93,56 @@ export function RelayAgentBindingsTab({
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Select
-                value={binding.profileId ?? NONE_VALUE}
-                onValueChange={(value) => {
-                  const nextProfileId = value === NONE_VALUE ? null : value
-                  void onUpdateBinding(agentId, {
-                    profileId: nextProfileId,
-                    enabled: Boolean(nextProfileId)
-                  })
-                }}
-              >
-                <SelectTrigger className="h-8 text-xs">
-                  <SelectValue placeholder="选择中转站..." />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE_VALUE}>不绑定（直连官方）</SelectItem>
-                  {config.profiles.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name} ({RELAY_PROTOCOL_PRESETS[p.protocol].label})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {config.profiles.map((p) => {
+                  const checked = selectedIds.includes(p.id)
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        const nextIds = checked
+                          ? selectedIds.filter((id) => id !== p.id)
+                          : [...selectedIds, p.id]
+                        void onUpdateBinding(agentId, {
+                          profileIds: nextIds,
+                          profileId: nextIds[0] ?? null,
+                          enabled: nextIds.length > 0
+                        })
+                        if (
+                          !checked &&
+                          (!p.cachedModels || p.cachedModels.length === 0) &&
+                          onSaveConfig
+                        ) {
+                          void autoFetchRelayProfileModels(p.id, onSaveConfig).then((msg) => {
+                            if (msg) {
+                              toast.success(msg)
+                            }
+                          })
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors ${
+                        checked
+                          ? 'border-primary bg-primary/10 font-medium text-foreground'
+                          : 'border-border/60 bg-background/60 text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <span>{checked ? '✓' : '+'}</span>
+                      <span>{p.name}</span>
+                      <span className="text-[10px] opacity-70">
+                        ({RELAY_PROTOCOL_PRESETS[p.protocol].label})
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
 
-              {boundProfile && boundProfile.cachedModels.length > 0 ? (
-                <div className="space-y-1.5">
+              {allCachedModels.length > 0 ? (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <Select
                     value={
-                      binding.modelOverride &&
-                      boundProfile.cachedModels.includes(binding.modelOverride)
+                      binding.modelOverride && allCachedModels.includes(binding.modelOverride)
                         ? binding.modelOverride
                         : NONE_VALUE
                     }
@@ -124,11 +157,11 @@ export function RelayAgentBindingsTab({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE_VALUE}>
-                        {boundProfile.defaultModel
+                        {boundProfile?.defaultModel
                           ? `跟随默认 (${boundProfile.defaultModel})`
                           : '使用默认模型'}
                       </SelectItem>
-                      {boundProfile.cachedModels.map((m) => (
+                      {allCachedModels.map((m) => (
                         <SelectItem key={m} value={m}>
                           {m}
                         </SelectItem>
@@ -138,7 +171,7 @@ export function RelayAgentBindingsTab({
                   <Input
                     className="h-8 text-xs"
                     value={binding.modelOverride ?? ''}
-                    placeholder="或手动输入模型 ID 覆盖..."
+                    placeholder="或手动输入默认模型 ID..."
                     onChange={(e) => {
                       void onUpdateBinding(agentId, {
                         modelOverride: e.target.value.trim() || undefined
@@ -150,7 +183,7 @@ export function RelayAgentBindingsTab({
                 <Input
                   className="h-8 text-xs"
                   value={binding.modelOverride ?? ''}
-                  placeholder={boundProfile?.defaultModel || '模型覆盖（可选）'}
+                  placeholder={boundProfile?.defaultModel || '默认模型覆盖（可选）'}
                   onChange={(e) => {
                     void onUpdateBinding(agentId, {
                       modelOverride: e.target.value.trim() || undefined
@@ -158,6 +191,11 @@ export function RelayAgentBindingsTab({
                   }}
                 />
               )}
+              {binding.coexistWithOfficial && selectedIds.length === 0 ? (
+                <p className="text-[11px] text-amber-500">
+                  已开启共存模式，请至少勾选上方一个中转站，否则模型列表中不会出现中转模型。
+                </p>
+              ) : null}
             </div>
 
             <div className="flex items-center justify-between gap-2">

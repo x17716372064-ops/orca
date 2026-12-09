@@ -1,27 +1,151 @@
+import { useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import type { AgentSessionModelCatalogResult } from '../../../../../../shared/agent-session/agent-session-wire'
-import { mergeThirdPartyRelayModelCatalog } from '../../../../../../shared/third-party-relays/relay-model-catalog'
+import type {
+  SessionOptionDescriptor,
+  SessionOptionSelectChoice,
+  SessionOptionValue
+} from '../../../../../../shared/native-chat/input/native-chat-session-options'
+import {
+  buildRelayModelChoicesForAgent,
+  mergeThirdPartyRelayModelCatalog
+} from '../../../../../../shared/third-party-relays/relay-model-catalog'
+import {
+  parseRelayModelId,
+  resolveRelayConfigForLaunch
+} from '../../../../../../shared/third-party-relays/relay-resolver'
+import type { ThirdPartyRelayConfig } from '../../../../../../shared/third-party-relays/relay-types'
+
+function resolveProjectId(workspaceId?: string | null): string | null {
+  const state = useAppStore.getState()
+  const sepIndex = workspaceId ? workspaceId.indexOf('::') : -1
+  const candidateRepoId = sepIndex > 0 && workspaceId ? workspaceId.slice(0, sepIndex) : null
+  return candidateRepoId && state.repos.some((repo) => repo.id === candidateRepoId)
+    ? candidateRepoId
+    : null
+}
 
 export function withThirdPartyRelayModels(
   catalog: AgentSessionModelCatalogResult | undefined,
   agentId: string,
   workspaceId?: string | null
 ): AgentSessionModelCatalogResult | undefined {
-  const state = useAppStore.getState()
-  const relayConfig = state.settings?.thirdPartyRelays
+  const relayConfig = useAppStore.getState().settings?.thirdPartyRelays
   if (!relayConfig) {
     return catalog
   }
-  const sepIndex = workspaceId ? workspaceId.indexOf('::') : -1
-  const candidateRepoId = sepIndex > 0 && workspaceId ? workspaceId.slice(0, sepIndex) : null
-  const projectId =
-    candidateRepoId && state.repos.some((repo) => repo.id === candidateRepoId)
-      ? candidateRepoId
-      : null
-
   return mergeThirdPartyRelayModelCatalog(catalog, relayConfig, {
     agentId,
     workspaceId: workspaceId ?? null,
-    projectId
+    projectId: resolveProjectId(workspaceId)
   })
+}
+
+export function withThirdPartyRelaySessionChoices(
+  choices: readonly SessionOptionSelectChoice[],
+  agentId: string | undefined,
+  workspaceId: string | null | undefined,
+  relayConfig: ThirdPartyRelayConfig | undefined
+): SessionOptionSelectChoice[] {
+  if (!agentId || !relayConfig) {
+    return [...choices]
+  }
+  const target = {
+    agentId,
+    workspaceId: workspaceId ?? null,
+    projectId: resolveProjectId(workspaceId)
+  }
+  const resolved = resolveRelayConfigForLaunch(relayConfig, target)
+  const relayItems = buildRelayModelChoicesForAgent(relayConfig, target)
+  if (relayItems.length === 0) {
+    return [...choices]
+  }
+
+  const existingIds = new Set(choices.map((c) => c.value))
+  const relayChoices: SessionOptionSelectChoice[] = relayItems
+    .filter((entry) => !existingIds.has(entry.encodedId))
+    .map((entry) => ({
+      value: entry.encodedId,
+      label: entry.label,
+      description: `中转站: ${entry.profileName}`
+    }))
+
+  return resolved.coexistWithOfficial
+    ? [...choices, ...relayChoices]
+    : [...relayChoices, ...choices]
+}
+
+export function useRelaySessionModelChoices(
+  model: SessionOptionDescriptor,
+  relayContext: { sessionId?: string; agent: string; worktree?: string | null } | undefined,
+  onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
+) {
+  const thirdPartyRelays = useAppStore((s) => s.settings?.thirdPartyRelays)
+  const [pickedRelayModel, setPickedRelayModel] = useState<string | null>(null)
+  const choices = useMemo(
+    () =>
+      model.kind.type === 'select'
+        ? withThirdPartyRelaySessionChoices(
+            model.kind.choices,
+            relayContext?.agent,
+            relayContext?.worktree,
+            thirdPartyRelays
+          )
+        : [],
+    [model.kind, relayContext?.agent, relayContext?.worktree, thirdPartyRelays]
+  )
+  const currentValue = useMemo(() => {
+    const raw =
+      model.fallbackModel ?? (model.kind.type === 'select' ? model.kind.currentValue : undefined)
+    if (
+      pickedRelayModel &&
+      raw &&
+      parseRelayModelId(pickedRelayModel)?.modelId === raw &&
+      choices.some((c) => c.value === pickedRelayModel)
+    ) {
+      return pickedRelayModel
+    }
+    return raw
+  }, [model.fallbackModel, model.kind, pickedRelayModel, choices])
+
+  const selectModel = (value: string) => {
+    const parsed = parseRelayModelId(value)
+    setPickedRelayModel(parsed ? value : null)
+    if (relayContext?.sessionId && window.api?.thirdPartyRelays?.setSessionRoute) {
+      void window.api.thirdPartyRelays.setSessionRoute({
+        sessionId: relayContext.sessionId,
+        profileId: parsed ? parsed.profileId : null,
+        modelId: parsed ? parsed.modelId : value
+      })
+    }
+    onSetOption(model, parsed ? parsed.modelId : value)
+  }
+
+  return { choices, currentValue, selectModel }
+}
+
+export async function autoFetchRelayProfileModels(
+  profileId: string,
+  saveConfig: (nextConfig: ThirdPartyRelayConfig) => Promise<void>
+): Promise<string | null> {
+  const config = useAppStore.getState().settings?.thirdPartyRelays
+  const target = config?.profiles.find((p) => p.id === profileId)
+  if (!config || !target) {
+    return null
+  }
+  const res = await window.api.thirdPartyRelays.fetchModels({
+    profileId: target.id,
+    protocol: target.protocol,
+    baseUrl: target.baseUrl,
+    authMode: target.authMode
+  })
+  if (!res.ok || res.models.length === 0) {
+    return null
+  }
+  const latest = useAppStore.getState().settings?.thirdPartyRelays ?? config
+  const profiles = latest.profiles.map((p) =>
+    p.id === profileId ? { ...p, cachedModels: res.models, updatedAt: Date.now() } : p
+  )
+  await saveConfig({ ...latest, profiles })
+  return `已自动同步「${target.name}」的 ${res.models.length} 个模型`
 }

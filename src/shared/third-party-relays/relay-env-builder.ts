@@ -1,4 +1,5 @@
 import { appendRelayCliArgs, normalizeRelayBaseUrl } from './relay-text'
+import { stripRelayModelPrefix } from './relay-resolver'
 import type { ResolvedRelayConfig } from './relay-types'
 
 export {
@@ -7,7 +8,13 @@ export {
   normalizeRelayBaseUrl,
   parseRelayEnvText
 } from './relay-text'
-export { resolveRelayConfigForLaunch } from './relay-resolver'
+export {
+  encodeRelayModelId,
+  getBindingProfileIds,
+  parseRelayModelId,
+  resolveRelayConfigForLaunch,
+  stripRelayModelPrefix
+} from './relay-resolver'
 
 export function buildRelayLaunchInjection(
   resolved: ResolvedRelayConfig,
@@ -22,7 +29,7 @@ export function buildRelayLaunchInjection(
   const profile = resolved.profile
   const env: Record<string, string> = {}
   const baseUrl = normalizeRelayBaseUrl(profile.baseUrl)
-  const model = (resolved.modelOverride || profile.defaultModel || '').trim()
+  const model = stripRelayModelPrefix(resolved.modelOverride || profile.defaultModel || '').trim()
   const key = apiKey?.trim() || ''
 
   // dsh uses an isolated --patch provider ("orca-relay") + ORCA_DSH_RELAY_API_KEY so official

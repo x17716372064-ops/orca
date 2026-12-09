@@ -172,7 +172,7 @@ describe('third-party relay env builder', () => {
     })
     expect(merged?.origin).toBe('probe')
     if (merged && merged.origin !== 'unknown') {
-      expect(merged.models[0]?.id).toBe('deepseek-v4.1-flash-1017')
+      expect(merged.models[0]?.id).toBe('orca-relay/deepseek-v4.1-flash-1017')
       expect(merged.models[0]?.efforts.map((e) => e.value)).toEqual([
         'low',
         'medium',

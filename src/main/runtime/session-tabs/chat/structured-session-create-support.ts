@@ -29,6 +29,8 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import { registerStructuredSessionRelayAttribution } from '../../../third-party-relays/relay-usage-store'
+import { ensureRelayGatewayPort } from '../../../third-party-relays/relay-gateway-server'
+import { stripRelayModelPrefix } from '../../../../shared/third-party-relays/relay-resolver'
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 
 type CreateSupportOptions = { requireInstalledChatProgram?: boolean }
@@ -165,6 +167,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       })
     }
     await this.accounts.prepareHostAgentLaunch(input.agent)
+    await ensureRelayGatewayPort()
     const settings = this.requireStore().getSettings()
     const options = structuredLaunchSeedOptions(
       {
@@ -173,11 +176,16 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       },
       input.agent
     )
+    const rawSelectedModel = options?.model ?? null
+    const cleanOptions = options?.model
+      ? { ...options, model: stripRelayModelPrefix(options.model) }
+      : options
     const launchEnv = this.structuredAgentLaunchEnv(
       input.agent,
       settings,
       input.worktree,
-      options?.model ?? null
+      rawSelectedModel,
+      input.envelope.sessionId
     )
     const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
     const definition = this.requireRegisteredStructuredAgent(input.agent)
@@ -229,7 +237,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       agent: input.agent,
       thirdPartyRelays: 'thirdPartyRelays' in settings ? settings.thirdPartyRelays : undefined,
       workspaceId: location.workspaceId,
-      selectedModel: options?.model ?? null
+      selectedModel: rawSelectedModel
     })
     return {
       envelope: {
@@ -242,7 +250,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       provider: input.agent,
       agent: input.agent,
       accountHome: adoption ? adoption.accountHome : selectedAccountHome,
-      ...(options ? { options } : {}),
+      ...(cleanOptions ? { options: cleanOptions } : {}),
       ...(input.resumeFrom && adoption
         ? {
             adopt: structuredAgentSessionAdoptAttach({

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { buildRelayLaunchInjection, resolveRelayConfigForLaunch } from './relay-env-builder'
+import {
+  buildRelayLaunchInjection,
+  encodeRelayModelId,
+  resolveRelayConfigForLaunch,
+  stripRelayModelPrefix
+} from './relay-env-builder'
+import { mergeThirdPartyRelayModelCatalog } from './relay-model-catalog'
 import { estimateRelayTurnCost } from './relay-pricing'
 import { aggregateRelayUsageSummary } from './relay-usage-aggregator'
 import type { ThirdPartyRelayConfig } from './relay-types'
@@ -82,6 +88,82 @@ describe('coexist mode & dsh isolation', () => {
     expect(built.env.DEEPSEEK_BASE_URL).toBeUndefined()
     expect(built.env.DEEPSEEK_API_KEY).toBeUndefined()
     expect(built.env.OPENAI_BASE_URL).toBeUndefined()
+  })
+
+  it('supports multi-select profileIds, catalog aggregation, and encoded model routing', () => {
+    const multiConfig: ThirdPartyRelayConfig = {
+      ...BASE_CONFIG,
+      profiles: [
+        ...BASE_CONFIG.profiles,
+        {
+          id: 'p-claude-2',
+          name: 'DeepKey Claude',
+          protocol: 'anthropic',
+          baseUrl: 'https://deepkey.example.com',
+          authMode: 'anthropic-api-key',
+          defaultModel: 'claude-opus-4-6',
+          extraEnv: {},
+          extraArgs: [],
+          enabled: true,
+          cachedModels: ['claude-sonnet-4-6-relay', 'claude-opus-4-6'],
+          updatedAt: 2
+        }
+      ],
+      bindings: {
+        ...BASE_CONFIG.bindings,
+        claude: {
+          agentId: 'claude',
+          enabled: true,
+          profileId: 'p-claude',
+          profileIds: ['p-claude', 'p-claude-2'],
+          coexistWithOfficial: true,
+          envOverrides: {},
+          argsOverride: []
+        }
+      }
+    }
+
+    const catalog = mergeThirdPartyRelayModelCatalog(
+      {
+        origin: 'probe',
+        fetchedAt: 1,
+        models: [
+          {
+            id: 'Sonnet',
+            label: 'Sonnet',
+            description: 'Official',
+            isDefault: true,
+            defaultEffort: 'medium',
+            efforts: []
+          }
+        ]
+      },
+      multiConfig,
+      { agentId: 'claude' }
+    )
+    expect(catalog?.origin).toBe('probe')
+    if (catalog && catalog.origin !== 'unknown') {
+      expect(catalog.models.some((m) => m.id === 'Sonnet')).toBe(true)
+      expect(
+        catalog.models.some(
+          (m) => m.id === encodeRelayModelId('p-claude', 'claude-sonnet-4-6-relay')
+        )
+      ).toBe(true)
+      expect(
+        catalog.models.some((m) => m.id === encodeRelayModelId('p-claude-2', 'claude-opus-4-6'))
+      ).toBe(true)
+    }
+
+    const routedSecond = resolveRelayConfigForLaunch(multiConfig, {
+      agentId: 'claude',
+      selectedModel: encodeRelayModelId('p-claude-2', 'claude-sonnet-4-6-relay')
+    })
+    expect(routedSecond.shouldInject).toBe(true)
+    expect(routedSecond.profile?.id).toBe('p-claude-2')
+    expect(routedSecond.modelOverride).toBe('claude-sonnet-4-6-relay')
+    expect(stripRelayModelPrefix(encodeRelayModelId('p-claude-2', 'claude-opus-4-6'))).toBe(
+      'claude-opus-4-6'
+    )
   })
 })
 

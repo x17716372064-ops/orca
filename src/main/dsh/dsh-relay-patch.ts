@@ -34,60 +34,87 @@ export function buildDshRelayPatchEntries(
 ): {
   patchEntries: Record<string, unknown>[]
   apiKey: string | null
+  env: Record<string, string>
 } | null {
   const resolved = resolveRelayConfigForLaunch(relayConfig, { agentId: 'dsh' })
-  if (!resolved.shouldInject || !resolved.profile) {
-    return null
-  }
-  const profile = resolved.profile
-  const baseUrl = normalizeRelayBaseUrl(profile.baseUrl)
-  if (!baseUrl) {
+  const profiles =
+    resolved.profiles && resolved.profiles.length > 0
+      ? resolved.profiles
+      : resolved.profile
+        ? [resolved.profile]
+        : []
+  if (profiles.length === 0) {
     return null
   }
 
-  const seen = new Set<string>()
-  const modelIds: string[] = []
-  const pushModel = (raw: string | undefined): void => {
-    const id = raw?.trim()
-    if (!id || seen.has(id)) {
+  const providersConfig: Record<string, unknown> = {}
+  const env: Record<string, string> = {}
+  let primaryApiKey: string | null = null
+
+  profiles.forEach((profile, index) => {
+    const baseUrl = normalizeRelayBaseUrl(profile.baseUrl)
+    if (!baseUrl) {
       return
     }
-    seen.add(id)
-    modelIds.push(id)
-  }
+    const providerId =
+      index === 0 ? ORCA_DSH_RELAY_PROVIDER_ID : `${ORCA_DSH_RELAY_PROVIDER_ID}-${index + 1}`
+    const apiKeyEnv =
+      index === 0 ? ORCA_DSH_RELAY_API_KEY_ENV : `${ORCA_DSH_RELAY_API_KEY_ENV}_${index + 1}`
 
-  pushModel(resolved.modelOverride)
-  pushModel(profile.defaultModel)
-  for (const extra of extraModelIds) {
-    pushModel(extra)
-  }
-  for (const cached of profile.cachedModels ?? []) {
-    pushModel(cached)
-  }
-  if (modelIds.length === 0) {
-    pushModel('deepseek-chat')
-    pushModel('deepseek-reasoner')
-  }
+    const seen = new Set<string>()
+    const modelIds: string[] = []
+    const pushModel = (raw: string | undefined): void => {
+      const id = raw?.trim()
+      if (!id || seen.has(id)) {
+        return
+      }
+      seen.add(id)
+      modelIds.push(id)
+    }
 
-  const apiKey = getCachedRelaySecret(profile.id)
-  const patchEntries: Record<string, unknown>[] = [
-    {
-      id: 'llm-pi-ai',
-      config: {
-        providers: {
-          [ORCA_DSH_RELAY_PROVIDER_ID]: {
-            displayName: profile.name,
-            apiKeyEnv: ORCA_DSH_RELAY_API_KEY_ENV,
-            api: resolveDshPiAiApi(profile),
-            baseURL: baseUrl,
-            models: modelIds.map((id) => ({ id, name: id }))
-          }
-        }
+    if (index === 0) {
+      pushModel(resolved.modelOverride)
+    }
+    pushModel(profile.defaultModel)
+    if (index === 0) {
+      for (const extra of extraModelIds) {
+        pushModel(extra)
       }
     }
-  ]
+    for (const cached of profile.cachedModels ?? []) {
+      pushModel(cached)
+    }
+    if (modelIds.length === 0) {
+      pushModel('deepseek-chat')
+      pushModel('deepseek-reasoner')
+    }
 
-  return { patchEntries, apiKey }
+    const secret = getCachedRelaySecret(profile.id)
+    if (index === 0) {
+      primaryApiKey = secret
+    }
+    if (secret) {
+      env[apiKeyEnv] = secret
+    }
+
+    providersConfig[providerId] = {
+      displayName: profile.name,
+      apiKeyEnv,
+      api: resolveDshPiAiApi(profile),
+      baseURL: baseUrl,
+      models: modelIds.map((id) => ({ id, name: id }))
+    }
+  })
+
+  if (Object.keys(providersConfig).length === 0) {
+    return null
+  }
+
+  return {
+    patchEntries: [{ id: 'llm-pi-ai', config: { providers: providersConfig } }],
+    apiKey: primaryApiKey,
+    env
+  }
 }
 
 export async function writeDshRelayPatchInFolder(
@@ -107,9 +134,5 @@ export async function writeDshRelayPatchInFolder(
   const patchPath = join(dir, 'orca-dsh-relay.patch.json')
   await writeFile(patchPath, JSON.stringify(built.patchEntries), { mode: 0o600 })
 
-  const nextEnv: Record<string, string> = {}
-  if (built.apiKey) {
-    nextEnv[ORCA_DSH_RELAY_API_KEY_ENV] = built.apiKey
-  }
-  return { patchPath, env: nextEnv }
+  return { patchPath, env: built.env }
 }

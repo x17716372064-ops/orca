@@ -219,6 +219,7 @@ export function ThirdPartyRelaysSection({
               config={config}
               agentIds={agentIds}
               onUpdateBinding={updateBinding}
+              onSaveConfig={saveConfig}
               onAddCustomAgent={async (nextId) => {
                 const customAgents = config.customAgents.includes(nextId)
                   ? config.customAgents
