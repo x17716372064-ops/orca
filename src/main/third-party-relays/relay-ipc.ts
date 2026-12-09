@@ -9,7 +9,7 @@ import {
   getRelayUsageSummary,
   updateSessionUsageRoute
 } from './relay-usage-store'
-import { updateGatewaySessionRoute } from './relay-gateway-server'
+import { getGatewaySessionRoute, updateGatewaySessionRoute } from './relay-gateway-server'
 import { getThirdPartyRelayStore } from './relay-secret-store'
 
 async function resolveProbeApiKey(input: RelayProbeInput): Promise<string | null> {
@@ -98,9 +98,21 @@ export function registerThirdPartyRelayHandlers(): void {
       const profile = payload.profileId
         ? profiles.find((p) => p.id === payload.profileId)
         : undefined
-      const gatewayUpdated = updateGatewaySessionRoute(payload.sessionId, payload.profileId)
+      const gatewayUpdated = updateGatewaySessionRoute(
+        payload.sessionId,
+        payload.profileId,
+        payload.modelId
+      )
       updateSessionUsageRoute(payload.sessionId, payload.profileId, payload.modelId, profile?.name)
       return { ok: true, gatewayUpdated }
     }
   )
+
+  ipcMain.handle('relays:get-session-route', async (event, sessionId: string) => {
+    if (!isTrustedUIRenderer(event.sender) || !sessionId) {
+      return null
+    }
+    const route = getGatewaySessionRoute(sessionId)
+    return route ? { profileId: route.activeProfileId, modelId: route.activeModelId ?? null } : null
+  })
 }

@@ -17,6 +17,7 @@ export type GatewayRouteConfig = {
   agentId: string
   protocol: 'anthropic' | 'openai' | 'gemini'
   activeProfileId: string | null
+  activeModelId?: string | null
   profiles: RelayProfile[]
 }
 
@@ -44,7 +45,11 @@ export function registerGatewayRoute(
   }
 }
 
-export function updateGatewaySessionRoute(sessionId: string, profileId: string | null): boolean {
+export function updateGatewaySessionRoute(
+  sessionId: string,
+  profileId: string | null,
+  modelId?: string | null
+): boolean {
   const routeId = sessionRouteIds.get(sessionId) ?? sessionId
   const existing = routes.get(routeId)
   if (!existing) {
@@ -58,12 +63,17 @@ export function updateGatewaySessionRoute(sessionId: string, profileId: string |
   routes.set(routeId, {
     ...existing,
     activeProfileId: matched ? matched.id : null,
+    activeModelId: matched ? modelId?.trim() || null : null,
     profiles:
       matched && !existing.profiles.some((p) => p.id === matched.id)
         ? [...existing.profiles, matched]
         : existing.profiles
   })
   return true
+}
+
+export function getGatewaySessionRoute(sessionId: string): GatewayRouteConfig | undefined {
+  return routes.get(sessionRouteIds.get(sessionId) ?? sessionId)
 }
 
 export function getGatewayRoute(routeId: string): GatewayRouteConfig | undefined {
@@ -168,24 +178,27 @@ async function handleGatewayRequest(
   const contentType = String(req.headers['content-type'] ?? '').toLowerCase()
   const contentEncoding = String(req.headers['content-encoding'] ?? '').toLowerCase()
   let reserialized = false
+  let explicitEncodedModel = false
+  let parsedBodyJson: Record<string, unknown> | null = null
   if (bodyToSend && contentType.includes('application/json')) {
     try {
       const jsonText =
         contentEncoding === 'gzip'
           ? gunzipSync(bodyToSend).toString('utf8')
           : bodyToSend.toString('utf8')
-      const parsedJson = JSON.parse(jsonText) as Record<string, unknown>
-      if (typeof parsedJson.model === 'string') {
-        const encoded = parseRelayModelId(parsedJson.model)
+      parsedBodyJson = JSON.parse(jsonText) as Record<string, unknown>
+      if (typeof parsedBodyJson.model === 'string') {
+        const encoded = parseRelayModelId(parsedBodyJson.model)
         if (encoded) {
           targetProfileId = encoded.profileId
-          parsedJson.model = encoded.modelId
-          bodyToSend = Buffer.from(JSON.stringify(parsedJson), 'utf8')
+          parsedBodyJson.model = encoded.modelId
+          bodyToSend = Buffer.from(JSON.stringify(parsedBodyJson), 'utf8')
           reserialized = true
+          explicitEncodedModel = true
         }
       }
     } catch {
-      // Forward raw body as-is if JSON parsing fails.
+      parsedBodyJson = null
     }
   }
 
@@ -202,6 +215,18 @@ async function handleGatewayRequest(
         profile = fallback.profile
       }
     }
+  }
+  if (
+    !explicitEncodedModel &&
+    profile &&
+    route.activeModelId &&
+    parsedBodyJson &&
+    typeof parsedBodyJson.model === 'string' &&
+    parsedBodyJson.model !== route.activeModelId
+  ) {
+    parsedBodyJson.model = route.activeModelId
+    bodyToSend = Buffer.from(JSON.stringify(parsedBodyJson), 'utf8')
+    reserialized = true
   }
 
   const headers = copySafeHeaders(req.headers)

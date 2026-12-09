@@ -9,7 +9,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/tabs'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import {
-  BUILTIN_RELAY_AGENT_PRESETS,
   getRelayAgentLabel,
   normalizeThirdPartyRelayConfig,
   RELAY_PROTOCOL_PRESETS
@@ -27,6 +26,7 @@ import { RelayAgentBindingsTab } from './RelayAgentBindingsTab'
 import { RelayProfileDialog } from './RelayProfileDialog'
 import { ScopeOverrideDialog } from './ScopeOverrideDialog'
 import {
+  deriveRelayAgentIds,
   pruneStaleRelayLaunchChoices,
   removeRelayProfileFromConfig
 } from './apply-relay-model-catalog'
@@ -93,27 +93,7 @@ export function ThirdPartyRelaysSection({
     return list
   }, [repos, worktreesByRepo])
 
-  const agentIds = useMemo(() => {
-    const seen = new Set<string>()
-    const result: string[] = []
-    for (const preset of BUILTIN_RELAY_AGENT_PRESETS) {
-      seen.add(preset.id)
-      result.push(preset.id)
-    }
-    for (const id of config.customAgents ?? []) {
-      if (!seen.has(id)) {
-        seen.add(id)
-        result.push(id)
-      }
-    }
-    for (const id of Object.keys(config.bindings ?? {})) {
-      if (id !== 'deepseek' && !seen.has(id)) {
-        seen.add(id)
-        result.push(id)
-      }
-    }
-    return result
-  }, [config.bindings, config.customAgents])
+  const agentIds = useMemo(() => deriveRelayAgentIds(config), [config])
 
   const saveConfig = async (nextConfig: ThirdPartyRelayConfig): Promise<void> => {
     const pruned = pruneStaleRelayLaunchChoices(

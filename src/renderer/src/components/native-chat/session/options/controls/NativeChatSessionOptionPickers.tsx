@@ -1,9 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
-import {
-  useRelaySessionModelChoices,
-  withMergedRelayDescriptor
-} from '../../../../settings/accounts/relays/apply-relay-model-catalog'
+import { useRelaySessionModelChoices } from '../../../../settings/accounts/relays/apply-relay-model-catalog'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -135,12 +131,24 @@ function SessionOptionPopover(props: {
     wasOpen.current = open
   }, [open, demandModelCatalog])
   const focusReturn = useNativeChatPickerFocusReturn(props.focusComposer)
+  const set = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
+    if (pendingIds.has(descriptor.id)) {
+      return
+    }
+    focusReturn.notePick()
+    if (
+      descriptor.valueSource === 'unknown' ||
+      descriptor.valueSource === 'default' ||
+      (descriptor.fallbackModel ?? descriptor.kind.currentValue) !== value
+    ) {
+      props.onSet(descriptor, value)
+    }
+  }
+  const relayModels = useRelaySessionModelChoices(model, props.relayContext, set)
   const modelTitle = t('components.native-chat.composer.model', 'Model')
-  const thirdPartyRelays = useAppStore((s) => s.settings?.thirdPartyRelays)
-  const liveModelLabel = nativeChatModelPillLabel(
-    withMergedRelayDescriptor(model, props.relayContext, thirdPartyRelays),
-    say
-  )
+  const liveModelLabel =
+    relayModels.choices.find((c) => c.value === relayModels.currentValue)?.label ??
+    nativeChatModelPillLabel(model, say)
   const effort = options.find((option) => option.id === 'effort')
   const effortChoice =
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
@@ -193,20 +201,6 @@ function SessionOptionPopover(props: {
       ? nativeChatSessionOptionDisabledReason(options[0]?.disabledReason, say)
       : null
 
-  const set = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
-    if (pendingIds.has(descriptor.id)) {
-      return
-    }
-    focusReturn.notePick()
-    if (
-      descriptor.valueSource === 'unknown' ||
-      descriptor.valueSource === 'default' ||
-      (descriptor.fallbackModel ?? descriptor.kind.currentValue) !== value
-    ) {
-      props.onSet(descriptor, value)
-    }
-  }
-  const relayModels = useRelaySessionModelChoices(model, props.relayContext, set)
   const act = (descriptor: SessionOptionDescriptor): void => {
     if (pendingIds.has(descriptor.id)) {
       return

@@ -34,7 +34,9 @@ export type ClaudeStructuredSpawnOptions = {
 
 /** Pass SDK-valid saved choices through; let the installed CLI reject unsupported values. */
 export function claudeStructuredSpawnOptions(input: {
-  launch: Pick<ClaudeStructuredLaunch, 'options' | 'resumesTranscript'>
+  launch: Pick<ClaudeStructuredLaunch, 'options' | 'resumesTranscript'> & {
+    env?: Readonly<Record<string, string | undefined>>
+  }
   saved: Readonly<Record<string, string>> | undefined
   effortFlag: ClaudeCliFlagFact
   flagSettingsControl: ClaudeCliFlagFact
@@ -42,6 +44,24 @@ export function claudeStructuredSpawnOptions(input: {
   const saved = restoredClaudeStructuredSessionOptions(input.saved)
   const options = new Map<string, string>()
   let sdkOptions: ClaudeStructuredSdkOptions = { ...input.launch.options }
+  const launchEnv = input.launch.env
+  if (launchEnv?.ANTHROPIC_BASE_URL) {
+    const overlay = typeof sdkOptions.settings === 'object' ? sdkOptions.settings : {}
+    const existingEnv = typeof overlay.env === 'object' && overlay.env !== null ? overlay.env : {}
+    sdkOptions.settings = {
+      ...overlay,
+      env: {
+        ...existingEnv,
+        ANTHROPIC_BASE_URL: launchEnv.ANTHROPIC_BASE_URL,
+        ANTHROPIC_AUTH_TOKEN: launchEnv.ANTHROPIC_AUTH_TOKEN ?? '',
+        ANTHROPIC_API_KEY: launchEnv.ANTHROPIC_API_KEY ?? '',
+        ANTHROPIC_MODEL: '',
+        ANTHROPIC_DEFAULT_HAIKU_MODEL: '',
+        ANTHROPIC_DEFAULT_SONNET_MODEL: '',
+        ANTHROPIC_DEFAULT_OPUS_MODEL: ''
+      }
+    }
+  }
   let fastModeAtStart = false
   const model = saved.get('model')
   if (model !== undefined) {

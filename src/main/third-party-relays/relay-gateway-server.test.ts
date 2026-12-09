@@ -97,13 +97,14 @@ describe('relay gateway server', () => {
       expect(upA.requests).toHaveLength(1)
       expect(upB.requests).toHaveLength(0)
 
-      updateGatewaySessionRoute('sess-1', 'p-b')
+      updateGatewaySessionRoute('sess-1', 'p-b', 'claude-haiku-4-5-20251001')
       await fetch(`http://127.0.0.1:${port}/r/sess-1/v1/messages`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ model: 'claude-b', max_tokens: 10 })
+        body: JSON.stringify({ model: 'claude-sonnet-4-5', max_tokens: 10 })
       })
       expect(upB.requests).toHaveLength(1)
+      expect(JSON.parse(upB.requests[0]!.body).model).toBe('claude-haiku-4-5-20251001')
 
       await fetch(`http://127.0.0.1:${port}/r/sess-1/v1/messages`, {
         method: 'POST',

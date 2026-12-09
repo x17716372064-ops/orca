@@ -22,6 +22,9 @@ export type ThirdPartyRelaysApi = {
     profileId: string | null
     modelId: string
   }) => Promise<{ ok: boolean; gatewayUpdated: boolean }>
+  getSessionRoute: (
+    sessionId: string
+  ) => Promise<{ profileId: string | null; modelId: string | null } | null>
 }
 
 export const thirdPartyRelaysApi: ThirdPartyRelaysApi = {
@@ -31,5 +34,6 @@ export const thirdPartyRelaysApi: ThirdPartyRelaysApi = {
   fetchModels: (input) => ipcRenderer.invoke('relays:fetch-models', input),
   getUsageSummary: (filter) => ipcRenderer.invoke('relays:get-usage-summary', filter),
   clearUsageStats: () => ipcRenderer.invoke('relays:clear-usage-stats'),
-  setSessionRoute: (payload) => ipcRenderer.invoke('relays:set-session-route', payload)
+  setSessionRoute: (payload) => ipcRenderer.invoke('relays:set-session-route', payload),
+  getSessionRoute: (sessionId) => ipcRenderer.invoke('relays:get-session-route', sessionId)
 }

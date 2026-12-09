@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import type { AgentSessionModelCatalogResult } from '../../../../../../shared/agent-session/agent-session-wire'
 import type {
@@ -11,6 +11,7 @@ import {
   mergeThirdPartyRelayModelCatalog
 } from '../../../../../../shared/third-party-relays/relay-model-catalog'
 import {
+  encodeRelayModelId,
   getBindingProfileIds,
   parseRelayModelId,
   resolveRelayConfigForLaunch
@@ -125,6 +126,35 @@ export function withThirdPartyRelaySessionChoices(
     : [...relayChoices, ...choices]
 }
 
+export function deriveRelayAgentIds(config: ThirdPartyRelayConfig): string[] {
+  const seen = new Set<string>([
+    'claude',
+    'codex',
+    'gemini',
+    'dsh',
+    'antigravity',
+    'opencode',
+    'qwen-code',
+    'kimi',
+    'droid',
+    'grok'
+  ])
+  const result = Array.from(seen)
+  for (const id of config.customAgents ?? []) {
+    if (!seen.has(id)) {
+      seen.add(id)
+      result.push(id)
+    }
+  }
+  for (const id of Object.keys(config.bindings ?? {})) {
+    if (id !== 'deepseek' && !seen.has(id)) {
+      seen.add(id)
+      result.push(id)
+    }
+  }
+  return result
+}
+
 export function withMergedRelayDescriptor(
   model: SessionOptionDescriptor,
   relayContext: { agent: string; worktree?: string | null } | undefined,
@@ -154,6 +184,23 @@ export function useRelaySessionModelChoices(
 ) {
   const thirdPartyRelays = useAppStore((s) => s.settings?.thirdPartyRelays)
   const [pickedRelayModel, setPickedRelayModel] = useState<string | null>(null)
+  useEffect(() => {
+    const sessionId = relayContext?.sessionId
+    const getRoute = window.api?.thirdPartyRelays?.getSessionRoute
+    if (!sessionId || !getRoute) {
+      return
+    }
+    let cancelled = false
+    void getRoute(sessionId).then((route) => {
+      if (!cancelled && route?.profileId && route.modelId) {
+        setPickedRelayModel(encodeRelayModelId(route.profileId, route.modelId))
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [relayContext?.sessionId])
+
   const choices = useMemo(
     () =>
       model.kind.type === 'select'
@@ -169,12 +216,7 @@ export function useRelaySessionModelChoices(
   const currentValue = useMemo(() => {
     const raw =
       model.fallbackModel ?? (model.kind.type === 'select' ? model.kind.currentValue : undefined)
-    if (
-      pickedRelayModel &&
-      raw &&
-      parseRelayModelId(pickedRelayModel)?.modelId === raw &&
-      choices.some((c) => c.value === pickedRelayModel)
-    ) {
+    if (pickedRelayModel && choices.some((c) => c.value === pickedRelayModel)) {
       return pickedRelayModel
     }
     return raw

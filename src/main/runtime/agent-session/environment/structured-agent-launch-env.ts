@@ -90,9 +90,13 @@ export function structuredAgentLaunchEnv(
   if (useGateway && sessionId && gatewayPort && gatewayProtocol) {
     const activeProfileId =
       resolvedRelay.shouldInject && resolvedRelay.profile ? resolvedRelay.profile.id : null
+    const activeModelId =
+      activeProfileId && resolvedRelay.profile
+        ? resolvedRelay.modelOverride || resolvedRelay.profile.defaultModel || null
+        : null
     registerGatewayRoute(
       sessionId,
-      { agentId: agent, protocol: gatewayProtocol, activeProfileId, profiles },
+      { agentId: agent, protocol: gatewayProtocol, activeProfileId, activeModelId, profiles },
       sessionId
     )
     const gatewayUrl = `http://127.0.0.1:${gatewayPort}/r/${encodeURIComponent(sessionId)}`
