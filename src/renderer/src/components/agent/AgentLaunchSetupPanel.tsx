@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
+import { groupModelsByRelaySource } from '../../../../shared/third-party-relays/relay-model-groups'
 import { agentLaunchSetupModelRows } from './agent-launch-setup-option-rows'
 import { useAgentLaunchSetupState } from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
@@ -331,8 +332,20 @@ export function AgentLaunchSetupPanel({
                       modelInArguments={modelInArguments}
                       onSelect={pickModel}
                     />
+                    {groupModelsByRelaySource(
+                      modelRows.rows,
+                      (m) => m.id,
+                      (m) => m.label
+                    ).map((group) =>
+                      group.heading ? (
+                        <CommandGroup key={group.key} heading={group.heading}>
+                          {group.items.map(renderModelRow)}
+                        </CommandGroup>
+                      ) : (
+                        group.items.map(renderModelRow)
+                      )
+                    )}
                     {[
-                      ...modelRows.rows.map(renderModelRow),
                       ...modelRows.legacyRows.map(renderModelRow),
                       <AgentPickerLegacyModelsToggle
                         key="legacy-toggle"

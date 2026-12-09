@@ -76,7 +76,10 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** What a chat saved before its agent had modes ran with; fills that chat's mode once. */
   resolveAgentFullAccess?: (agent: string) => boolean
   /** The user's per-agent environment overlay from settings, laid over every agent's base env. */
-  resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
+  resolveAgentLaunchEnv?: (
+    agent: string,
+    context?: { sessionId?: string; workspaceId?: string; selectedModel?: string }
+  ) => Record<string, string>
   /** Optional per-session env defaults (e.g. Project envVars & granted secrets for a Bot). */
   resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
   /** The settings a per-agent Command override is read from, for the same agents. */

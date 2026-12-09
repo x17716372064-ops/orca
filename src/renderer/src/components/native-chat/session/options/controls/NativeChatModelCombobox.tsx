@@ -23,6 +23,7 @@ import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWrit
 import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
+import { groupModelsByRelaySource } from '../../../../../../../shared/third-party-relays/relay-model-groups'
 import { NativeChatModelNeedsCliUpdateRow } from './NativeChatModelNeedsCliUpdateRow'
 
 type NativeChatModelComboboxProps = {
@@ -137,28 +138,35 @@ export function NativeChatModelCombobox({
           {t('components.native-chat.composer.noModelsMatch', 'No models match your search.')}
         </CommandEmpty>
         <NativeChatSessionOptionWriteGroup busy={busy}>
+          {cliUpdate && needsUpdate.length > 0 ? (
+            <CommandGroup>
+              {needsUpdate.map((model) => (
+                <NativeChatModelNeedsCliUpdateRow
+                  key={`cli-update:${model.id}`}
+                  model={model}
+                  update={cliUpdate}
+                />
+              ))}
+            </CommandGroup>
+          ) : null}
+          {groupModelsByRelaySource(
+            listed.filter((choice) => !folded(choice)),
+            (c) => c.value,
+            (c) => nativeChatSessionChoiceLabel(c, say)
+          ).map((group) => (
+            <CommandGroup key={group.key} heading={group.heading}>
+              {group.items.map(renderChoice)}
+            </CommandGroup>
+          ))}
           <CommandGroup>
-            {/* One keyed array, so a row moving between sections keeps its highlight. */}
-            {[
-              ...(cliUpdate
-                ? needsUpdate.map((model) => (
-                    <NativeChatModelNeedsCliUpdateRow
-                      key={`cli-update:${model.id}`}
-                      model={model}
-                      update={cliUpdate}
-                    />
-                  ))
-                : []),
-              ...listed.filter((choice) => !folded(choice)).map(renderChoice),
-              ...(legacyExpanded ? legacyChoices.map(renderChoice) : []),
-              <AgentPickerLegacyModelsToggle
-                key="legacy-toggle"
-                total={legacyChoices.length}
-                expanded={legacyExpanded}
-                selection="palette"
-                onToggle={toggleLegacy}
-              />
-            ]}
+            {legacyExpanded ? legacyChoices.map(renderChoice) : null}
+            <AgentPickerLegacyModelsToggle
+              key="legacy-toggle"
+              total={legacyChoices.length}
+              expanded={legacyExpanded}
+              selection="palette"
+              onToggle={toggleLegacy}
+            />
           </CommandGroup>
         </NativeChatSessionOptionWriteGroup>
       </CommandList>

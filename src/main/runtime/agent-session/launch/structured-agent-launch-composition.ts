@@ -26,6 +26,8 @@ import {
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../environment/structured-session-child-env'
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
+import { ensureRelayGatewayPort } from '../../../third-party-relays/relay-gateway-server'
+import { getSessionAttributedRawModel } from '../../../third-party-relays/relay-usage-store'
 
 /** Where a launch's shared inputs come from. */
 export type StructuredAgentLaunchSources = {
@@ -37,7 +39,10 @@ export type StructuredAgentLaunchSources = {
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
-  resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
+  resolveAgentLaunchEnv?: (
+    agent: string,
+    context?: { sessionId?: string; workspaceId?: string; selectedModel?: string }
+  ) => Record<string, string>
   resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
@@ -172,7 +177,14 @@ async function composedPart<L>(
 ): Promise<StructuredAgentLaunchPart<L> & { cwd: string }> {
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
-  const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
+  const launchEnv = once(
+    () =>
+      sources.resolveAgentLaunchEnv?.(definition.agent, {
+        sessionId: record.sessionId,
+        workspaceId: record.location?.workspaceId,
+        selectedModel: getSessionAttributedRawModel(record.sessionId) ?? record.options?.model
+      }) ?? {}
+  )
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
   // The launch after one refused its daemon front gets its tools at the app's own address.
   const mayFront = !read && !takeProviderRelayFrontRefused(record.sessionId)
@@ -263,6 +275,7 @@ export function composeStructuredLaunch<L>(
   part: StructuredAgentLaunchPartResolver<L>
 ): StructuredAgentLaunchResolver<L> {
   return async ({ identity, spawnToken, permissionMode }) => {
+    await ensureRelayGatewayPort()
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
       await composedPart(definition, sources, part, identity, permissionMode, spawnToken)
     const record = admittedRecord(definition, sources.store, identity.sessionId)

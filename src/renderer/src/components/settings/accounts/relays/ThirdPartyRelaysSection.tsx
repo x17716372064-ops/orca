@@ -26,6 +26,10 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import { RelayAgentBindingsTab } from './RelayAgentBindingsTab'
 import { RelayProfileDialog } from './RelayProfileDialog'
 import { ScopeOverrideDialog } from './ScopeOverrideDialog'
+import {
+  pruneStaleRelayLaunchChoices,
+  removeRelayProfileFromConfig
+} from './apply-relay-model-catalog'
 
 export function ThirdPartyRelaysSection({
   settings,
@@ -112,7 +116,14 @@ export function ThirdPartyRelaysSection({
   }, [config.bindings, config.customAgents])
 
   const saveConfig = async (nextConfig: ThirdPartyRelayConfig): Promise<void> => {
-    await updateSettings({ thirdPartyRelays: nextConfig })
+    const pruned = pruneStaleRelayLaunchChoices(
+      useAppStore.getState().settings?.agentLaunchChoices,
+      nextConfig
+    )
+    await updateSettings({
+      thirdPartyRelays: nextConfig,
+      ...(pruned ? { agentLaunchChoices: pruned } : {})
+    })
     forgetHostModelCatalogSnapshots({ kind: 'local' })
   }
 
@@ -137,14 +148,8 @@ export function ThirdPartyRelaysSection({
 
   const handleDeleteRelay = async (profile: RelayProfile): Promise<void> => {
     await window.api.thirdPartyRelays.setSecret(profile.id, null)
-    const profiles = config.profiles.filter((p) => p.id !== profile.id)
-    const nextBindings: ThirdPartyRelayConfig['bindings'] = {}
-    for (const [aid, binding] of Object.entries(config.bindings)) {
-      nextBindings[aid] =
-        binding.profileId === profile.id ? { ...binding, profileId: null, enabled: false } : binding
-    }
-    const overrides = config.overrides.filter((o) => o.profileId !== profile.id)
-    await saveConfig({ ...config, profiles, bindings: nextBindings, overrides })
+    const nextConfig = removeRelayProfileFromConfig(config, profile.id)
+    await saveConfig(nextConfig)
     toast.success(`已删除中转站「${profile.name}」`)
   }
 

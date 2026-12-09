@@ -11,10 +11,60 @@ import {
   mergeThirdPartyRelayModelCatalog
 } from '../../../../../../shared/third-party-relays/relay-model-catalog'
 import {
+  getBindingProfileIds,
   parseRelayModelId,
   resolveRelayConfigForLaunch
 } from '../../../../../../shared/third-party-relays/relay-resolver'
 import type { ThirdPartyRelayConfig } from '../../../../../../shared/third-party-relays/relay-types'
+
+export function pruneStaleRelayLaunchChoices(
+  launchChoices: Record<string, { model?: string; effort?: string }> | undefined,
+  nextConfig: ThirdPartyRelayConfig
+): Record<string, { model?: string; effort?: string }> | undefined {
+  if (!launchChoices) {
+    return undefined
+  }
+  let changed = false
+  const next: Record<string, { model?: string; effort?: string }> = { ...launchChoices }
+  for (const [agentId, entry] of Object.entries(launchChoices)) {
+    const parsed = entry?.model ? parseRelayModelId(entry.model) : null
+    if (!parsed) {
+      continue
+    }
+    const binding = nextConfig.bindings[agentId]
+    const boundIds = binding ? getBindingProfileIds(binding) : []
+    const stillValid =
+      nextConfig.masterEnabled &&
+      Boolean(binding?.enabled) &&
+      boundIds.includes(parsed.profileId) &&
+      nextConfig.profiles.some((p) => p.id === parsed.profileId && p.enabled)
+    if (!stillValid) {
+      changed = true
+      const { model: _removed, ...rest } = entry
+      next[agentId] = rest
+    }
+  }
+  return changed ? next : undefined
+}
+
+export function removeRelayProfileFromConfig(
+  config: ThirdPartyRelayConfig,
+  profileId: string
+): ThirdPartyRelayConfig {
+  const profiles = config.profiles.filter((p) => p.id !== profileId)
+  const bindings: ThirdPartyRelayConfig['bindings'] = {}
+  for (const [aid, binding] of Object.entries(config.bindings)) {
+    const nextIds = getBindingProfileIds(binding).filter((id) => id !== profileId)
+    bindings[aid] = {
+      ...binding,
+      profileIds: nextIds,
+      profileId: nextIds[0] ?? null,
+      enabled: nextIds.length > 0
+    }
+  }
+  const overrides = config.overrides.filter((o) => o.profileId !== profileId)
+  return { ...config, profiles, bindings, overrides }
+}
 
 function resolveProjectId(workspaceId?: string | null): string | null {
   const state = useAppStore.getState()

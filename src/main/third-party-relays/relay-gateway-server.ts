@@ -3,7 +3,10 @@ import { Readable } from 'node:stream'
 import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import type { AddressInfo } from 'node:net'
 import { normalizeRelayBaseUrl } from '../../shared/third-party-relays/relay-text'
-import { parseRelayModelId } from '../../shared/third-party-relays/relay-resolver'
+import {
+  parseRelayModelId,
+  resolveRelayConfigForLaunch
+} from '../../shared/third-party-relays/relay-resolver'
 import type { RelayProfile } from '../../shared/third-party-relays/relay-types'
 import { getCachedRelaySecret, getThirdPartyRelayStore } from './relay-secret-store'
 
@@ -178,12 +181,20 @@ async function handleGatewayRequest(
     }
   }
 
-  const storeProfiles = getThirdPartyRelayStore()?.getSettings().thirdPartyRelays?.profiles ?? []
-  const profile = targetProfileId
-    ? (route.profiles.find((p) => p.id === targetProfileId) ??
-      storeProfiles.find((p) => p.id === targetProfileId && p.enabled) ??
-      null)
-    : null
+  const storeConfig = getThirdPartyRelayStore()?.getSettings().thirdPartyRelays
+  const storeProfiles = storeConfig?.profiles ?? []
+  let profile: RelayProfile | null = null
+  if (targetProfileId) {
+    const enabledFromStore = storeProfiles.find((p) => p.id === targetProfileId && p.enabled)
+    const fromRoute = route.profiles.find((p) => p.id === targetProfileId)
+    profile = enabledFromStore ?? (storeProfiles.length === 0 ? (fromRoute ?? null) : null)
+    if (!profile && storeConfig) {
+      const fallback = resolveRelayConfigForLaunch(storeConfig, { agentId: route.agentId })
+      if (fallback.shouldInject && fallback.profile) {
+        profile = fallback.profile
+      }
+    }
+  }
 
   const headers = copySafeHeaders(req.headers)
   let upstreamUrl: string

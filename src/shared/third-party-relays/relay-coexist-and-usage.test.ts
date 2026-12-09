@@ -6,6 +6,7 @@ import {
   stripRelayModelPrefix
 } from './relay-env-builder'
 import { mergeThirdPartyRelayModelCatalog } from './relay-model-catalog'
+import { groupModelsByRelaySource } from './relay-model-groups'
 import { estimateRelayTurnCost } from './relay-pricing'
 import { aggregateRelayUsageSummary } from './relay-usage-aggregator'
 import type { ThirdPartyRelayConfig } from './relay-types'
@@ -164,6 +165,17 @@ describe('coexist mode & dsh isolation', () => {
     expect(stripRelayModelPrefix(encodeRelayModelId('p-claude-2', 'claude-opus-4-6'))).toBe(
       'claude-opus-4-6'
     )
+
+    const grouped = groupModelsByRelaySource(
+      [
+        { id: 'Sonnet', label: 'Sonnet' },
+        { id: encodeRelayModelId('p-claude', 'claude-a'), label: 'claude-a · Coco' },
+        { id: encodeRelayModelId('p-claude-2', 'claude-b'), label: 'claude-b · DeepKey' }
+      ],
+      (item) => item.id,
+      (item) => item.label
+    )
+    expect(grouped.map((g) => g.heading)).toEqual(['官方模型', '中转 · Coco', '中转 · DeepKey'])
   })
 })
 

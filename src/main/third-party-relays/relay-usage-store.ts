@@ -16,6 +16,7 @@ import type {
 export type SessionUsageAttribution = {
   agent: string
   model: string
+  rawSelectedModel?: string
   sourceType: RelayUsageSourceType
   relayId: string
   relayName: string
@@ -110,10 +111,15 @@ export function registerStructuredSessionRelayAttribution(input: {
   registerSessionUsageAttribution(input.sessionId, {
     agent: input.agent,
     model: resolved.modelOverride?.trim() || input.selectedModel?.trim() || '',
+    ...(input.selectedModel?.trim() ? { rawSelectedModel: input.selectedModel.trim() } : {}),
     sourceType: resolved.shouldInject && resolved.profile ? 'relay' : 'official',
     relayId: resolved.shouldInject && resolved.profile ? resolved.profile.id : 'official',
     relayName: resolved.shouldInject && resolved.profile ? resolved.profile.name : '官方'
   })
+}
+
+export function getSessionAttributedRawModel(sessionId: string): string | undefined {
+  return resolveAttribution(sessionId)?.rawSelectedModel
 }
 
 export function updateSessionUsageRoute(
@@ -129,6 +135,7 @@ export function updateSessionUsageRoute(
   registerSessionUsageAttribution(sessionId, {
     ...existing,
     model: modelId.trim() || existing.model,
+    rawSelectedModel: profileId ? `orca-relay:${profileId}:${modelId.trim()}` : modelId.trim(),
     sourceType: profileId ? 'relay' : 'official',
     relayId: profileId ?? 'official',
     relayName: profileId ? (relayName ?? existing.relayName) : '官方'

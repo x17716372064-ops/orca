@@ -85,10 +85,7 @@ export function structuredAgentLaunchEnv(
         : agent === 'gemini'
           ? 'gemini'
           : null
-  const useGateway =
-    Boolean(sessionId && gatewayPort && gatewayProtocol && profiles.length > 0) &&
-    (profiles.length > 1 ||
-      (gatewayProtocol !== 'openai' && Boolean(resolvedRelay.coexistWithOfficial)))
+  const useGateway = Boolean(sessionId && gatewayPort && gatewayProtocol && profiles.length > 0)
 
   if (useGateway && sessionId && gatewayPort && gatewayProtocol) {
     const activeProfileId =

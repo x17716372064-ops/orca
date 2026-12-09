@@ -120,9 +120,15 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         nativeChatShellEnvironmentPolicy(this.requireStore().getSettings()),
       resolveClaudeAuthPolicy: () =>
         claudeStructuredAuthPolicyForSettings(this.requireStore().getSettings()),
-      resolveAgentLaunchEnv: (agent) =>
+      resolveAgentLaunchEnv: (agent, ctx) =>
         isTuiAgent(agent)
-          ? this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings())
+          ? this.structuredAgentLaunchEnv(
+              agent,
+              this.requireStore().getSettings(),
+              ctx?.workspaceId,
+              ctx?.selectedModel,
+              ctx?.sessionId
+            )
           : {},
       resolveAgentCommandSettings: () => this.requireStore().getSettings(),
       resolveCodexAccountKind: (home) =>
