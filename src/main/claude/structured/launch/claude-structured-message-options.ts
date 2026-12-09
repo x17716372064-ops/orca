@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
+import { stripRelayModelPrefix } from '../../../../shared/third-party-relays/relay-resolver'
 import { claudeBuildPermissionMode } from '../permissions/claude-plan-approval-mode'
 import {
   claudePermissionPickHolds,
@@ -51,7 +52,7 @@ export async function applyClaudeMessageOptions(
   signal?: AbortSignal
 ): Promise<void> {
   throwIfSignalAborted(signal)
-  const model = options.model
+  const model = options.model ? stripRelayModelPrefix(options.model) : undefined
   // Claude owns the model after a refusal fallback until a pick, which is sent even if unchanged.
   const fallback = session.modelFallback
   if (

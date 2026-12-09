@@ -1,4 +1,5 @@
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import { stripRelayModelPrefix } from '../../../../shared/third-party-relays/relay-resolver'
 import { codexLaunchedAccountHome } from '../launch/codex-structured-launch-resolution'
 import {
   CODEX_STRUCTURED_HANDLE_NAMESPACE,
@@ -133,7 +134,9 @@ export async function acquireCodexStructuredSession(input: {
         ? resolvedLaunch
         : {
             ...launchSettings,
-            ...(acquireInput.options.model ? { model: acquireInput.options.model } : {})
+            ...(acquireInput.options.model
+              ? { model: stripRelayModelPrefix(acquireInput.options.model) }
+              : {})
           }
     acquisitions.assertCurrent(sessionId, attempt)
     account = launch.codexHome ? deps.resolveAccountKind?.(launch.codexHome) : undefined

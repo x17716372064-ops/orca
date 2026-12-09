@@ -1,5 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { useRelaySessionModelChoices } from '../../../../settings/accounts/relays/apply-relay-model-catalog'
+import { useAppStore } from '@/store'
+import {
+  useRelaySessionModelChoices,
+  withMergedRelayDescriptor
+} from '../../../../settings/accounts/relays/apply-relay-model-catalog'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -132,7 +136,11 @@ function SessionOptionPopover(props: {
   }, [open, demandModelCatalog])
   const focusReturn = useNativeChatPickerFocusReturn(props.focusComposer)
   const modelTitle = t('components.native-chat.composer.model', 'Model')
-  const liveModelLabel = nativeChatModelPillLabel(model, say)
+  const thirdPartyRelays = useAppStore((s) => s.settings?.thirdPartyRelays)
+  const liveModelLabel = nativeChatModelPillLabel(
+    withMergedRelayDescriptor(model, props.relayContext, thirdPartyRelays),
+    say
+  )
   const effort = options.find((option) => option.id === 'effort')
   const effortChoice =
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null

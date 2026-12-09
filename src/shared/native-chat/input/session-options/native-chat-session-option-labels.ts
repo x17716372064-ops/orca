@@ -4,6 +4,7 @@ import {
   type SessionOptionDisabledReason,
   type SessionOptionSelectChoice
 } from '../native-chat-session-options'
+import { stripRelayModelPrefix } from '../../../third-party-relays/relay-resolver'
 
 // English pieces for the session option pickers; desktop translates each one, mobile shows them as is.
 export const NATIVE_CHAT_SESSION_OPTION_COPY = {
@@ -122,7 +123,16 @@ export function nativeChatSessionChoiceLabel(
     return say('standard')
   }
   const id = levelId(LEVEL_IDS, choice.value)
-  return id ? say(id) : choice.label
+  if (id) {
+    return say(id)
+  }
+  if (
+    choice.value.startsWith('orca-relay:') &&
+    (choice.label.startsWith('orca-relay:') || choice.label.startsWith('Orca Relay:'))
+  ) {
+    return stripRelayModelPrefix(choice.value)
+  }
+  return choice.label
 }
 
 export function nativeChatSessionChoiceShortLabel(

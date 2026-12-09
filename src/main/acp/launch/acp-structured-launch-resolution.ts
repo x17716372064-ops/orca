@@ -3,6 +3,7 @@ import {
   launchAntigravityChatAuth
 } from '../../antigravity/antigravity-chat-auth-environment'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
+import { stripRelayModelPrefix } from '../../../shared/third-party-relays/relay-resolver'
 import type { McpServer } from '../generated/acp-protocol.generated'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
@@ -302,7 +303,14 @@ export function acpStructuredLaunchPart(
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         ...(model ? { launchModel: model } : {}),
         ...(record.options?.model || record.options?.effort
-          ? { intendedOptions: { model: record.options.model, effort: record.options.effort } }
+          ? {
+              intendedOptions: {
+                model: record.options.model
+                  ? stripRelayModelPrefix(record.options.model)
+                  : undefined,
+                effort: record.options.effort
+              }
+            }
           : {}),
         ...(launchedVersion ? { version: launchedVersion } : {}),
         accountHome,

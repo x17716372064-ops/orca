@@ -125,6 +125,28 @@ export function withThirdPartyRelaySessionChoices(
     : [...relayChoices, ...choices]
 }
 
+export function withMergedRelayDescriptor(
+  model: SessionOptionDescriptor,
+  relayContext: { agent: string; worktree?: string | null } | undefined,
+  thirdPartyRelays: ThirdPartyRelayConfig | undefined
+): SessionOptionDescriptor {
+  if (model.kind.type !== 'select') {
+    return model
+  }
+  return {
+    ...model,
+    kind: {
+      ...model.kind,
+      choices: withThirdPartyRelaySessionChoices(
+        model.kind.choices,
+        relayContext?.agent,
+        relayContext?.worktree,
+        thirdPartyRelays
+      )
+    }
+  }
+}
+
 export function useRelaySessionModelChoices(
   model: SessionOptionDescriptor,
   relayContext: { sessionId?: string; agent: string; worktree?: string | null } | undefined,

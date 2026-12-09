@@ -2,6 +2,7 @@ import http from 'node:http'
 import { Readable } from 'node:stream'
 import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import type { AddressInfo } from 'node:net'
+import { gunzipSync } from 'node:zlib'
 import { normalizeRelayBaseUrl } from '../../shared/third-party-relays/relay-text'
 import {
   parseRelayModelId,
@@ -165,15 +166,22 @@ async function handleGatewayRequest(
   let targetProfileId = route.activeProfileId
 
   const contentType = String(req.headers['content-type'] ?? '').toLowerCase()
+  const contentEncoding = String(req.headers['content-encoding'] ?? '').toLowerCase()
+  let reserialized = false
   if (bodyToSend && contentType.includes('application/json')) {
     try {
-      const parsedJson = JSON.parse(bodyToSend.toString('utf8')) as Record<string, unknown>
+      const jsonText =
+        contentEncoding === 'gzip'
+          ? gunzipSync(bodyToSend).toString('utf8')
+          : bodyToSend.toString('utf8')
+      const parsedJson = JSON.parse(jsonText) as Record<string, unknown>
       if (typeof parsedJson.model === 'string') {
         const encoded = parseRelayModelId(parsedJson.model)
         if (encoded) {
           targetProfileId = encoded.profileId
           parsedJson.model = encoded.modelId
           bodyToSend = Buffer.from(JSON.stringify(parsedJson), 'utf8')
+          reserialized = true
         }
       }
     } catch {
@@ -197,6 +205,10 @@ async function handleGatewayRequest(
   }
 
   const headers = copySafeHeaders(req.headers)
+  if (reserialized) {
+    delete headers['content-encoding']
+    delete headers['Content-Encoding']
+  }
   let upstreamUrl: string
   if (profile) {
     const apiKey = getCachedRelaySecret(profile.id) ?? ''
