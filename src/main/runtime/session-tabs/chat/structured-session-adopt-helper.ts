@@ -1,13 +1,27 @@
-import type { StructuredAgentSessionAdoption } from '../lifecycle/structured-session-adoption'
-import type { StructuredAgentTranscriptImport } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { StructuredAgentDefinition } from '../../../native-chat/agent-launch/structured-agent-definitions'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { structuredAgentSessionAdoptAttach } from '../../agent-session/ownership/structured-agent-session-create-adoption'
+
+type AttachInput = Parameters<typeof structuredAgentSessionAdoptAttach>[0]
 
 export function buildCreateSupportAdoption(args: {
   agent: string
-  definition: StructuredAgentDefinition
-  transcriptImport: StructuredAgentTranscriptImport | undefined
-  adoption: StructuredAgentSessionAdoption | null
+  definition: AttachInput['definition']
+  transcriptImport:
+    | {
+        handleNamesTranscript?: AttachInput['handleNamesTranscript']
+        conversationStore: (input: {
+          accountHome: AgentSessionAccountHome
+          launchEnv: Record<string, string>
+        }) => AttachInput['conversationStore'] | null | undefined
+      }
+    | null
+    | undefined
+  adoption: {
+    accountHome: AgentSessionAccountHome
+    transcriptPath: string
+    folder: string
+    conversationName: string | undefined
+  } | null
   launchEnv: Record<string, string>
   providerSessionId: string | undefined
   workspaceCwd: string
