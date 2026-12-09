@@ -38,7 +38,7 @@ export function registerGatewayRoute(
   config: GatewayRouteConfig,
   sessionId?: string
 ): void {
-  routes.set(routeId, config)
+  routes.set(routeId, sessionId ? { ...config, sessionId } : config)
   if (sessionId) {
     sessionRouteIds.set(sessionId, routeId)
   }
@@ -218,7 +218,7 @@ async function handleGatewayRequest(
             : undefined
         pipeWebResponse(attempt.response, res, () => {
           recordGatewayLiveHint({
-            sessionId: route.sessionId,
+            sessionId: route.sessionId ?? routeId,
             ttftMs: Math.max(0, Date.now() - requestStartedAt),
             sourceType: 'relay',
             relayId: profile.id,

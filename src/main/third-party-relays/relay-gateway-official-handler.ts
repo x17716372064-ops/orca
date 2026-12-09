@@ -30,6 +30,7 @@ import { getCachedRelaySecret } from './relay-secret-store'
 import { createOfficialFirstByteRecorders } from './relay-live-metrics'
 
 export type GatewayRouteState = {
+  sessionId?: string
   agentId: string
   protocol: GatewayProtocol
   workspaceId?: string | null
@@ -54,17 +55,17 @@ type FallbackAttemptResult = {
 }
 
 function sendFallbackAttemptResult(
-  result: FallbackAttemptResult,
+  r: FallbackAttemptResult,
   res: http.ServerResponse,
   onFirstByte?: () => void
 ): void {
-  if (result.bufferedError) {
+  if (r.bufferedError) {
     onFirstByte?.()
-    res.writeHead(result.bufferedError.status, result.bufferedError.headers)
-    res.end(result.bufferedError.buffer)
+    res.writeHead(r.bufferedError.status, r.bufferedError.headers)
+    res.end(r.bufferedError.buffer)
     return
   }
-  pipeWebResponse(result.response, res, onFirstByte)
+  pipeWebResponse(r.response, res, onFirstByte)
 }
 
 async function tryFallbackProfiles(args: {
@@ -140,7 +141,7 @@ export async function forwardOfficialWithFailover(args: {
   const fallbackEffort = args.liveFallbackEffort ?? route.fallbackEffort ?? null
   const fallbackFastMode = args.liveFallbackFastMode ?? route.fallbackFastMode ?? null
   const { recordOfficialFirstByte, recordFallbackFirstByte } = createOfficialFirstByteRecorders({
-    sessionId: route.sessionId,
+    sessionId: route.sessionId ?? '',
     requestStartedAt: Date.now(),
     officialModelName:
       parsedBodyJson && typeof parsedBodyJson.model === 'string' ? parsedBodyJson.model : undefined,

@@ -46,8 +46,8 @@ describe('relay live metrics', () => {
       startedAt,
       contextUsage: {
         used: {
-          kind: 'report',
-          model: 'claude-sonnet-4-6',
+          kind: 'estimate',
+          capturedAt: startedAt,
           usage: {
             inputTokens: 1000,
             outputTokens: 120,
@@ -55,7 +55,7 @@ describe('relay live metrics', () => {
             cacheCreationInputTokens: 0
           }
         },
-        window: { kind: 'catalog', tokens: 200_000 }
+        window: { tokens: 200_000, capturedAt: startedAt }
       }
     })
 
@@ -76,8 +76,8 @@ describe('relay live metrics', () => {
       durationMs: 2000,
       contextUsage: {
         used: {
-          kind: 'report',
-          model: 'claude-sonnet-4-6',
+          kind: 'estimate',
+          capturedAt: startedAt + 2000,
           usage: {
             inputTokens: 1000,
             outputTokens: 200,
@@ -85,7 +85,7 @@ describe('relay live metrics', () => {
             cacheCreationInputTokens: 0
           }
         },
-        window: { kind: 'catalog', tokens: 200_000 }
+        window: { tokens: 200_000, capturedAt: startedAt + 2000 }
       }
     })
 

@@ -1,6 +1,7 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import type { AgentSessionTokenUsage } from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type { SessionOptionDescriptor } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import type { NativeChatContextUsageSummary } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import {
   formatLiveMetricSegments,
@@ -96,21 +97,15 @@ export function NativeChatComposerLiveMetricsBar({
   room?: unknown
   editSession?: unknown
   launchPrompt?: unknown
-  sessionOptionsSnapshot?: readonly {
-    id: string
-    type: string
-    reportedValue?: string
-    currentValue?: string | boolean
-  }[]
+  sessionOptionsSnapshot?: readonly SessionOptionDescriptor[]
   sessionId?: string
   isWorking?: boolean
   contextUsage?: NativeChatContextUsageSummary | null
 }): React.JSX.Element | null {
   const modelOpt = sessionOptionsSnapshot?.find((o) => o.id === 'model')
   const fallbackModel =
-    modelOpt?.type === 'select' &&
-    typeof (modelOpt.reportedValue ?? modelOpt.currentValue) === 'string'
-      ? String(modelOpt.reportedValue ?? modelOpt.currentValue)
+    modelOpt?.kind.type === 'select'
+      ? (modelOpt.kind.reportedValue ?? modelOpt.kind.currentValue)
       : null
   const snapshot = useSessionLiveMetrics(
     room || editSession || launchPrompt ? undefined : sessionId
