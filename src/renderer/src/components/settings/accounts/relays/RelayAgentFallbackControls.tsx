@@ -1,9 +1,16 @@
+import { useEffect, useState } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { Input } from '../../../ui/input'
 import { Switch } from '../../../ui/switch'
+import {
+  getRelayFoolproofWarnings,
+  isProtocolCompatibleForAgent,
+  sortProfilesByCompatibility
+} from '../../../../../../shared/third-party-relays/relay-foolproof'
 import type {
   AgentRelayBinding,
-  RelayProfile
+  RelayProfile,
+  RelaySecretMeta
 } from '../../../../../../shared/third-party-relays/relay-types'
 
 const AUTO_FIRST_VALUE = '__auto_first__'
@@ -20,11 +27,43 @@ export function RelayAgentFallbackControls({
   selectedProfiles: readonly RelayProfile[]
   onUpdateBinding: (agentId: string, patch: Partial<AgentRelayBinding>) => Promise<void>
 }): React.JSX.Element {
-  const enabledProfiles = selectedProfiles.filter((p) => p.enabled)
+  const enabledProfiles = sortProfilesByCompatibility(
+    agentId,
+    selectedProfiles.filter((p) => p.enabled)
+  )
+  const profileIdsKey = enabledProfiles.map((p) => p.id).join(',')
+  const [secretsMeta, setSecretsMeta] = useState<Record<string, RelaySecretMeta>>({})
+
+  useEffect(() => {
+    const ids = profileIdsKey ? profileIdsKey.split(',') : []
+    const api = window.api?.thirdPartyRelays
+    if (ids.length === 0 || !api?.getSecretsMeta) {
+      return
+    }
+    let cancelled = false
+    void api.getSecretsMeta(ids).then((meta) => {
+      if (!cancelled) {
+        setSecretsMeta(meta)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [profileIdsKey])
+
   const isFallbackOn = Boolean(binding.autoFallbackToRelay)
   const activeProfile =
     enabledProfiles.find((p) => p.id === binding.fallbackProfileId) ?? enabledProfiles[0] ?? null
   const activeModels = activeProfile?.cachedModels ?? []
+  const warnings = isFallbackOn
+    ? getRelayFoolproofWarnings({
+        agentId,
+        mode: 'official-fallback',
+        profile: activeProfile,
+        hasKey: activeProfile ? secretsMeta[activeProfile.id]?.hasKey : undefined,
+        fallbackModel: binding.fallbackModel
+      })
+    : []
 
   return (
     <div className="space-y-1.5 rounded-md border border-border/50 bg-background/50 px-2.5 py-2">
@@ -80,11 +119,17 @@ export function RelayAgentFallbackControls({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={AUTO_FIRST_VALUE}>默认（首个已选中转站）</SelectItem>
-                  {enabledProfiles.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
+                  {enabledProfiles.map((p) => {
+                    const compatible = isProtocolCompatibleForAgent(agentId, p.protocol)
+                    const missingKey = secretsMeta[p.id]?.hasKey === false
+                    return (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                        {!compatible ? ' ⚠协议不匹配' : ''}
+                        {missingKey ? ' (未填密钥)' : ''}
+                      </SelectItem>
+                    )
+                  })}
                 </SelectContent>
               </Select>
             </div>
@@ -130,6 +175,18 @@ export function RelayAgentFallbackControls({
                 />
               )}
             </div>
+            {warnings.map((w) => (
+              <p
+                key={w.message}
+                className={`rounded px-2 py-1 text-[11px] ${
+                  w.level === 'warning'
+                    ? 'border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                    : 'bg-muted/50 text-muted-foreground'
+                }`}
+              >
+                {w.message}
+              </p>
+            ))}
           </div>
         )
       ) : null}

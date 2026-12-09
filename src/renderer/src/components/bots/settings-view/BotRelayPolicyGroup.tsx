@@ -1,4 +1,8 @@
+import { useEffect, useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -6,18 +10,23 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { Input } from '@/components/ui/input'
 import type { Bot } from '../../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  getRelayFoolproofWarnings,
+  isProtocolCompatibleForAgent,
+  sortProfilesByCompatibility
+} from '../../../../../shared/third-party-relays/relay-foolproof'
 import { createDefaultThirdPartyRelayConfig } from '../../../../../shared/third-party-relays/relay-presets'
 import type {
+  RelaySecretMeta,
   ScopeRelayOverride,
   ThirdPartyRelayConfig
 } from '../../../../../shared/third-party-relays/relay-types'
+import { autoFetchRelayProfileModels } from '../../settings/accounts/relays/apply-relay-model-catalog'
 import { SettingsInsetGroup } from './BotSettingsRows'
 
 type BotRelayMode = 'global' | 'direct' | 'official-fallback' | 'relay'
-
 const AUTO_MATCH_MODEL_VALUE = '__auto_match__'
 
 const MODE_LABELS: Record<BotRelayMode, string> = {
@@ -105,16 +114,51 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
   const relayConfig = useAppStore((s) => s.settings?.thirdPartyRelays)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const config = relayConfig ?? createDefaultThirdPartyRelayConfig()
-  const enabledProfiles = config.profiles.filter((p) => p.enabled)
+  const sortedProfiles = useMemo(
+    () =>
+      sortProfilesByCompatibility(
+        bot.agent,
+        config.profiles.filter((p) => p.enabled)
+      ),
+    [bot.agent, config.profiles]
+  )
+  const profileIdsKey = sortedProfiles.map((p) => p.id).join(',')
+  const [secretsMeta, setSecretsMeta] = useState<Record<string, RelaySecretMeta>>({})
+  const [fetchingModels, setFetchingModels] = useState(false)
+
+  useEffect(() => {
+    const ids = profileIdsKey ? profileIdsKey.split(',') : []
+    const api = window.api?.thirdPartyRelays
+    if (ids.length === 0 || !api?.getSecretsMeta) {
+      return
+    }
+    let cancelled = false
+    void api.getSecretsMeta(ids).then((meta) => {
+      if (!cancelled) {
+        setSecretsMeta(meta)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [profileIdsKey])
+
   const scopeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const currentOverride = readCurrentBotOverride(config, scopeId, bot.agent)
   const mode = resolveBotRelayMode(currentOverride)
   const supportsGatewayFallback = bot.agent !== 'dsh'
 
   const activeProfileId =
-    currentOverride?.fallbackProfileId ?? currentOverride?.profileId ?? enabledProfiles[0]?.id ?? ''
-  const activeProfile = enabledProfiles.find((p) => p.id === activeProfileId) ?? null
+    currentOverride?.fallbackProfileId ?? currentOverride?.profileId ?? sortedProfiles[0]?.id ?? ''
+  const activeProfile = sortedProfiles.find((p) => p.id === activeProfileId) ?? null
   const activeModels = activeProfile?.cachedModels ?? []
+  const warnings = getRelayFoolproofWarnings({
+    agentId: bot.agent,
+    mode,
+    profile: activeProfile,
+    hasKey: activeProfile ? secretsMeta[activeProfile.id]?.hasKey : undefined,
+    fallbackModel: currentOverride?.fallbackModel
+  })
 
   const saveOverride = (
     nextMode: BotRelayMode,
@@ -126,7 +170,7 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
         bot,
         scopeId,
         currentOverride,
-        defaultProfileId: enabledProfiles[0]?.id ?? null,
+        defaultProfileId: sortedProfiles[0]?.id ?? null,
         nextMode,
         patch
       })
@@ -155,111 +199,146 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
           </Select>
         </div>
 
-        {mode === 'official-fallback' || mode === 'relay' ? (
-          enabledProfiles.length === 0 ? (
-            <p className="text-[11px] text-amber-600 dark:text-amber-400">
-              尚未添加启用的中转站，请先在「设置 → AI 提供商账户 → 第三方 API 中转」中添加中转站。
-            </p>
-          ) : (
-            <div className="space-y-2 border-t border-border/40 pt-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">
-                  {mode === 'official-fallback' ? '兜底中转站' : '指定中转站'}
-                </span>
-                <Select
-                  value={activeProfileId}
-                  onValueChange={(nextProfileId) => {
-                    const nextModels =
-                      enabledProfiles.find((p) => p.id === nextProfileId)?.cachedModels ?? []
-                    const keepFallback =
-                      currentOverride?.fallbackModel &&
-                      nextModels.includes(currentOverride.fallbackModel)
-                        ? currentOverride.fallbackModel
-                        : null
-                    saveOverride(mode, { profileId: nextProfileId, fallbackModel: keepFallback })
-                  }}
-                >
-                  <SelectTrigger className="h-7 w-56 text-xs">
-                    <SelectValue placeholder="选择中转站" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {enabledProfiles.map((p) => (
+        {(mode === 'official-fallback' || mode === 'relay') && sortedProfiles.length === 0 ? (
+          <p className="text-[11px] text-amber-600 dark:text-amber-400">
+            尚未添加启用的中转站，请先在「设置 → AI 提供商账户 → 第三方 API 中转」中添加中转站。
+          </p>
+        ) : null}
+
+        {(mode === 'official-fallback' || mode === 'relay') && sortedProfiles.length > 0 ? (
+          <div className="space-y-2 border-t border-border/40 pt-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">
+                {mode === 'official-fallback' ? '兜底中转站' : '指定中转站'}
+              </span>
+              <Select
+                value={activeProfileId}
+                onValueChange={(nextProfileId) => {
+                  const nextModels =
+                    sortedProfiles.find((p) => p.id === nextProfileId)?.cachedModels ?? []
+                  const keepFallback =
+                    currentOverride?.fallbackModel &&
+                    nextModels.includes(currentOverride.fallbackModel)
+                      ? currentOverride.fallbackModel
+                      : null
+                  saveOverride(mode, { profileId: nextProfileId, fallbackModel: keepFallback })
+                }}
+              >
+                <SelectTrigger className="h-7 w-56 text-xs">
+                  <SelectValue placeholder="选择中转站" />
+                </SelectTrigger>
+                <SelectContent>
+                  {sortedProfiles.map((p) => {
+                    const compatible = isProtocolCompatibleForAgent(bot.agent, p.protocol)
+                    const missingKey = secretsMeta[p.id]?.hasKey === false
+                    return (
                       <SelectItem key={p.id} value={p.id}>
                         {p.name}
+                        {!compatible ? ' ⚠协议不匹配' : ''}
+                        {missingKey ? ' (未填密钥)' : ''}
                       </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {mode === 'official-fallback' ? (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground">兜底模型</span>
-                    {activeModels.length > 0 ? (
-                      <Select
-                        value={
-                          currentOverride?.fallbackModel &&
-                          activeModels.includes(currentOverride.fallbackModel)
-                            ? currentOverride.fallbackModel
-                            : AUTO_MATCH_MODEL_VALUE
-                        }
-                        onValueChange={(val) =>
-                          saveOverride(mode, {
-                            fallbackModel: val === AUTO_MATCH_MODEL_VALUE ? null : val
-                          })
-                        }
-                      >
-                        <SelectTrigger className="h-7 w-56 text-xs">
-                          <SelectValue placeholder="自动匹配同官方模型" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={AUTO_MATCH_MODEL_VALUE}>
-                            自动匹配同官方模型（默认）
-                          </SelectItem>
-                          {activeModels.map((m) => (
-                            <SelectItem key={m} value={m}>
-                              {m}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    ) : (
-                      <Input
-                        className="h-7 w-56 text-xs"
-                        placeholder="留空则自动匹配同名模型"
-                        value={currentOverride?.fallbackModel ?? ''}
-                        onChange={(e) =>
-                          saveOverride(mode, {
-                            fallbackModel: e.target.value.trim() || null
-                          })
-                        }
-                      />
-                    )}
-                  </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    仅此 Bot 优先消耗官方额度；遇到
-                    429/限额无感切到所选兜底模型，恢复后自动切回官方。
-                  </p>
-                </div>
-              ) : (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">模型覆盖（可选）</span>
-                  <Input
-                    className="h-7 w-56 text-xs"
-                    placeholder="留空则使用所选中转默认模型"
-                    value={currentOverride?.modelOverride ?? ''}
-                    onChange={(e) =>
+                    )
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {mode === 'official-fallback' ? (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">兜底模型</span>
+                {activeModels.length > 0 ? (
+                  <Select
+                    value={
+                      currentOverride?.fallbackModel &&
+                      activeModels.includes(currentOverride.fallbackModel)
+                        ? currentOverride.fallbackModel
+                        : AUTO_MATCH_MODEL_VALUE
+                    }
+                    onValueChange={(val) =>
                       saveOverride(mode, {
-                        profileId: activeProfileId,
-                        modelOverride: e.target.value
+                        fallbackModel: val === AUTO_MATCH_MODEL_VALUE ? null : val
                       })
                     }
-                  />
-                </div>
-              )}
-            </div>
-          )
+                  >
+                    <SelectTrigger className="h-7 w-56 text-xs">
+                      <SelectValue placeholder="自动匹配同官方模型" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={AUTO_MATCH_MODEL_VALUE}>
+                        自动匹配同官方模型（默认）
+                      </SelectItem>
+                      {activeModels.map((m) => (
+                        <SelectItem key={m} value={m}>
+                          {m}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <div className="flex w-56 items-center gap-1">
+                    <Input
+                      className="h-7 flex-1 text-xs"
+                      placeholder="留空自动匹配"
+                      value={currentOverride?.fallbackModel ?? ''}
+                      onChange={(e) =>
+                        saveOverride(mode, { fallbackModel: e.target.value.trim() || null })
+                      }
+                    />
+                    {activeProfile ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={fetchingModels}
+                        className="h-7 px-2 text-[11px]"
+                        onClick={() => {
+                          setFetchingModels(true)
+                          void autoFetchRelayProfileModels(activeProfile.id, (nextCfg) =>
+                            updateSettings({ thirdPartyRelays: nextCfg })
+                          )
+                            .then((msg) =>
+                              toast[msg ? 'success' : 'error'](msg ?? '未能拉取到模型列表')
+                            )
+                            .finally(() => setFetchingModels(false))
+                        }}
+                      >
+                        {fetchingModels ? '拉取中' : '拉取模型'}
+                      </Button>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">模型覆盖（可选）</span>
+                <Input
+                  className="h-7 w-56 text-xs"
+                  placeholder="留空则使用所选中转默认模型"
+                  value={currentOverride?.modelOverride ?? ''}
+                  onChange={(e) =>
+                    saveOverride(mode, {
+                      profileId: activeProfileId,
+                      modelOverride: e.target.value
+                    })
+                  }
+                />
+              </div>
+            )}
+          </div>
         ) : null}
+
+        {warnings.map((w) => (
+          <p
+            key={w.message}
+            className={`rounded px-2 py-1 text-[11px] ${
+              w.level === 'warning'
+                ? 'border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                : 'bg-muted/50 text-muted-foreground'
+            }`}
+          >
+            {w.message}
+          </p>
+        ))}
       </div>
     </SettingsInsetGroup>
   )

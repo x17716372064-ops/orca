@@ -3,6 +3,7 @@ import {
   resolveFallbackModelForProfile,
   sanitizeRelayHeadersFromOfficial
 } from '../../shared/third-party-relays/relay-failover'
+import { isProtocolCompatibleForAgent } from '../../shared/third-party-relays/relay-foolproof'
 import { normalizeRelayBaseUrl } from '../../shared/third-party-relays/relay-text'
 import type { RelayProfile } from '../../shared/third-party-relays/relay-types'
 import { getCachedRelaySecret } from './relay-secret-store'
@@ -166,7 +167,8 @@ export function releaseOfficialProbe(protocol: GatewayProtocol): void {
 export function selectFallbackCandidates(
   routeProfiles: readonly RelayProfile[],
   storeProfiles: readonly RelayProfile[],
-  preferredProfileId: string | null | undefined
+  preferredProfileId: string | null | undefined,
+  agentId?: string
 ): RelayProfile[] {
   const source = storeProfiles.length > 0 ? storeProfiles : routeProfiles
   const routeIds = new Set(routeProfiles.map((p) => p.id))
@@ -174,7 +176,8 @@ export function selectFallbackCandidates(
     (p) =>
       p.enabled &&
       (routeIds.size === 0 || routeIds.has(p.id)) &&
-      (storeProfiles.length === 0 || Boolean(getCachedRelaySecret(p.id)))
+      (storeProfiles.length === 0 || Boolean(getCachedRelaySecret(p.id))) &&
+      (!agentId || p.id === preferredProfileId || isProtocolCompatibleForAgent(agentId, p.protocol))
   )
   if (!preferredProfileId) {
     return candidates

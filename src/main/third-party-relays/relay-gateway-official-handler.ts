@@ -131,7 +131,7 @@ export async function forwardOfficialWithFailover(args: {
   const preferredProfileId = args.liveFallbackProfileId ?? route.fallbackProfileId ?? null
   const explicitFallbackModel = args.liveFallbackModel ?? route.fallbackModel ?? null
   const candidates = autoFallbackOn
-    ? selectFallbackCandidates(route.profiles, storeProfiles, preferredProfileId)
+    ? selectFallbackCandidates(route.profiles, storeProfiles, preferredProfileId, route.agentId)
     : []
   const cooldown = autoFallbackOn
     ? evaluateCooldownDecision(route.protocol, Date.now())
