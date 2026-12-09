@@ -6,8 +6,10 @@ import type {
   RelayTestSummary
 } from '../../shared/third-party-relays/relay-types'
 import type {
+  LiveTurnMetricSnapshot,
   RelayUsageFilter,
-  RelayUsageSummary
+  RelayUsageSummary,
+  SessionLiveMetricsPayload
 } from '../../shared/third-party-relays/relay-usage-types'
 
 export type RelayFailoverStatus = {
@@ -31,6 +33,9 @@ export type ThirdPartyRelaysApi = {
   fetchModels: (input: RelayProbeInput) => Promise<RelayFetchModelsResult>
   getUsageSummary: (filter?: RelayUsageFilter) => Promise<RelayUsageSummary>
   clearUsageStats: () => Promise<{ ok: boolean }>
+  getTurnLiveMetric: (turnId: string) => Promise<LiveTurnMetricSnapshot | null>
+  getSessionLiveMetrics: (sessionId: string) => Promise<SessionLiveMetricsPayload>
+  onLiveMetricsUpdated: (callback: (snapshot: LiveTurnMetricSnapshot) => void) => () => void
   setSessionRoute: (payload: {
     sessionId: string
     profileId: string | null
@@ -54,6 +59,18 @@ export const thirdPartyRelaysApi: ThirdPartyRelaysApi = {
   fetchModels: (input) => ipcRenderer.invoke('relays:fetch-models', input),
   getUsageSummary: (filter) => ipcRenderer.invoke('relays:get-usage-summary', filter),
   clearUsageStats: () => ipcRenderer.invoke('relays:clear-usage-stats'),
+  getTurnLiveMetric: (turnId) => ipcRenderer.invoke('relays:get-turn-live-metric', turnId),
+  getSessionLiveMetrics: (sessionId) =>
+    ipcRenderer.invoke('relays:get-session-live-metrics', sessionId),
+  onLiveMetricsUpdated: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, snapshot: LiveTurnMetricSnapshot) => {
+      callback(snapshot)
+    }
+    ipcRenderer.on('relays:live-metrics-updated', listener)
+    return () => {
+      ipcRenderer.removeListener('relays:live-metrics-updated', listener)
+    }
+  },
   setSessionRoute: (payload) => ipcRenderer.invoke('relays:set-session-route', payload),
   getSessionRoute: (sessionId) => ipcRenderer.invoke('relays:get-session-route', sessionId),
   getFailoverStatus: () => ipcRenderer.invoke('relays:get-failover-status'),

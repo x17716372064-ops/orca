@@ -27,6 +27,7 @@ import {
   type GatewayProtocol
 } from './relay-gateway-failover'
 import { getCachedRelaySecret } from './relay-secret-store'
+import { createOfficialFirstByteRecorders } from './relay-live-metrics'
 
 export type GatewayRouteState = {
   agentId: string
@@ -52,13 +53,18 @@ type FallbackAttemptResult = {
   bufferedError?: { status: number; headers: Record<string, string | string[]>; buffer: Buffer }
 }
 
-function sendFallbackAttemptResult(result: FallbackAttemptResult, res: http.ServerResponse): void {
+function sendFallbackAttemptResult(
+  result: FallbackAttemptResult,
+  res: http.ServerResponse,
+  onFirstByte?: () => void
+): void {
   if (result.bufferedError) {
+    onFirstByte?.()
     res.writeHead(result.bufferedError.status, result.bufferedError.headers)
     res.end(result.bufferedError.buffer)
     return
   }
-  pipeWebResponse(result.response, res)
+  pipeWebResponse(result.response, res, onFirstByte)
 }
 
 async function tryFallbackProfiles(args: {
@@ -133,6 +139,18 @@ export async function forwardOfficialWithFailover(args: {
   const explicitFallbackModel = args.liveFallbackModel ?? route.fallbackModel ?? null
   const fallbackEffort = args.liveFallbackEffort ?? route.fallbackEffort ?? null
   const fallbackFastMode = args.liveFallbackFastMode ?? route.fallbackFastMode ?? null
+  const { recordOfficialFirstByte, recordFallbackFirstByte } = createOfficialFirstByteRecorders({
+    sessionId: route.sessionId,
+    requestStartedAt: Date.now(),
+    officialModelName:
+      parsedBodyJson && typeof parsedBodyJson.model === 'string' ? parsedBodyJson.model : undefined,
+    preferredProfileId,
+    failoverProfileId: route.failoverProfileId,
+    failoverModelId: route.failoverModelId,
+    explicitFallbackModel,
+    storeProfiles,
+    routeProfiles: route.profiles
+  })
   const candidates = autoFallbackOn
     ? selectFallbackCandidates(route.profiles, storeProfiles, preferredProfileId, route.agentId)
     : []
@@ -212,7 +230,7 @@ export async function forwardOfficialWithFailover(args: {
       if (retryRes.ok) {
         clearFailoverState()
       }
-      pipeWebResponse(retryRes, args.res)
+      pipeWebResponse(retryRes, args.res, recordOfficialFirstByte)
       return
     }
     args.res.writeHead(officialRes.status, filterUpstreamResponseHeaders(officialRes))
@@ -228,6 +246,7 @@ export async function forwardOfficialWithFailover(args: {
         if (cooldown.state) {
           clearFailoverState()
         }
+        recordOfficialFirstByte()
         await pipePeekedSseResponse(officialRes, peeked.bufferedChunks, peeked.reader, args.res)
         return
       }
@@ -254,7 +273,7 @@ export async function forwardOfficialWithFailover(args: {
         onFailoverSuccess
       })
       if (fallbackRes) {
-        sendFallbackAttemptResult(fallbackRes, args.res)
+        sendFallbackAttemptResult(fallbackRes, args.res, recordFallbackFirstByte)
         return
       }
     }
@@ -285,7 +304,7 @@ export async function forwardOfficialWithFailover(args: {
           onFailoverSuccess
         })
         if (fallbackRes) {
-          sendFallbackAttemptResult(fallbackRes, args.res)
+          sendFallbackAttemptResult(fallbackRes, args.res, recordFallbackFirstByte)
           return
         }
       }
@@ -298,5 +317,5 @@ export async function forwardOfficialWithFailover(args: {
   if (cooldown.state && officialRes.ok) {
     clearFailoverState()
   }
-  pipeWebResponse(officialRes, args.res)
+  pipeWebResponse(officialRes, args.res, recordOfficialFirstByte)
 }

@@ -5,12 +5,18 @@ import { useTranslate } from '../../../../i18n/use-translate'
 import { NativeChatCopyButton } from './NativeChatCopyButton'
 import { NativeChatReplyAction } from './NativeChatReplyAction'
 import { NativeChatMessageTimestamp } from '../rows/NativeChatMessageTimestamp'
+import { NativeChatMessageLiveMetricsChip } from '../../usage/NativeChatLiveMetricsBar'
+import type { AgentSessionTokenUsage } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 
 export function NativeChatAgentControls({
   markdown,
   messageId,
   timestamp,
+  turnId,
+  model,
+  usage,
+  durationMs,
   onScrollToTop,
   action,
   className
@@ -19,6 +25,10 @@ export function NativeChatAgentControls({
   /** Offers Reply when set; image-only responses have nothing to quote. */
   messageId?: string
   timestamp: number | null
+  turnId?: string
+  model?: string
+  usage?: AgentSessionTokenUsage
+  durationMs?: number
   onScrollToTop: () => void
   /** A row action of its own, drawn beside Copy (Fork). */
   action?: React.ReactNode
@@ -69,6 +79,12 @@ export function NativeChatAgentControls({
         </TooltipContent>
       </Tooltip>
       <NativeChatMessageTimestamp timestamp={timestamp} />
+      <NativeChatMessageLiveMetricsChip
+        turnId={turnId}
+        model={model}
+        usage={usage}
+        durationMs={durationMs}
+      />
     </div>
   )
 }

@@ -93,6 +93,7 @@ export type NativeChatComposerFieldProps = {
   agent?: string
   launchPrompt?: { placeholder: string }
   workspaceFooter?: React.ReactNode
+  liveMetricsBar?: React.ReactNode
   /** Send opens `/btw` and `/side` drafts as side chats here. */
   sideChat?: boolean
 }

@@ -5,11 +5,22 @@ import type { AgentSessionContextUsage } from '../../shared/agent-session/conver
 import { estimateRelayTurnCost } from '../../shared/third-party-relays/relay-pricing'
 import { aggregateRelayUsageSummary } from '../../shared/third-party-relays/relay-usage-aggregator'
 import type {
+  LiveTurnMetricSnapshot,
   RelayUsageEvent,
   RelayUsageFilter,
   RelayUsageSourceType,
-  RelayUsageSummary
+  RelayUsageSummary,
+  SessionLiveMetricsPayload
 } from '../../shared/third-party-relays/relay-usage-types'
+import {
+  buildSessionLiveMetricsPayload,
+  consumeGatewayLiveHint,
+  findTurnLiveMetric,
+  hydrateLiveMetricsFromEvents,
+  isLiveMetricsHydrated,
+  publishLiveMetricSnapshot,
+  resetLiveMetricsState
+} from './relay-live-metrics'
 import {
   resolveSessionAttribution,
   setAttributionStoragePathForTest
@@ -32,6 +43,7 @@ let customStoragePath: string | null = null
 export function setRelayUsageStoragePathForTest(path: string | null): void {
   customStoragePath = path
   recordedTurnSignatures.clear()
+  resetLiveMetricsState()
   setAttributionStoragePathForTest(path ? `${path}.attr.json` : null)
 }
 
@@ -67,33 +79,15 @@ export function recordJournalTurnUsage(input: {
   durationMs?: number
   contextUsage?: AgentSessionContextUsage
 }): void {
-  if (input.state === 'running') {
-    return
-  }
   const usedPart = input.contextUsage?.used
-  if (!usedPart || !('usage' in usedPart)) {
+  const usage = usedPart && 'usage' in usedPart ? usedPart.usage : undefined
+  const inputTokens = Math.max(0, usage?.inputTokens || 0)
+  const outputTokens = Math.max(0, usage?.outputTokens || 0)
+  const cachedReadTokens = Math.max(0, usage?.cacheReadInputTokens || 0)
+  const cachedWriteTokens = Math.max(0, usage?.cacheCreationInputTokens || 0)
+  const isRunning = input.state === 'running'
+  if (!isRunning && inputTokens + outputTokens + cachedReadTokens + cachedWriteTokens === 0) {
     return
-  }
-  const usage = usedPart.usage
-  const inputTokens = Math.max(0, usage.inputTokens || 0)
-  const outputTokens = Math.max(0, usage.outputTokens || 0)
-  const cachedReadTokens = Math.max(0, usage.cacheReadInputTokens || 0)
-  const cachedWriteTokens = Math.max(0, usage.cacheCreationInputTokens || 0)
-  if (inputTokens + outputTokens + cachedReadTokens + cachedWriteTokens === 0) {
-    return
-  }
-
-  const turnKey = `${input.sessionId}::${input.turnId}`
-  const sig = `${inputTokens}:${outputTokens}:${cachedReadTokens}:${cachedWriteTokens}`
-  if (recordedTurnSignatures.get(turnKey) === sig) {
-    return
-  }
-  recordedTurnSignatures.set(turnKey, sig)
-  if (recordedTurnSignatures.size > 4000) {
-    const firstKey = recordedTurnSignatures.keys().next().value
-    if (firstKey) {
-      recordedTurnSignatures.delete(firstKey)
-    }
   }
 
   const attr = resolveSessionAttribution(input.sessionId)
@@ -116,11 +110,8 @@ export function recordJournalTurnUsage(input: {
     }
   }
 
-  const timestamp = input.completedAt ?? Date.now()
-  const rawDuration =
-    input.durationMs ??
-    (input.completedAt && input.startedAt ? Math.max(0, input.completedAt - input.startedAt) : 0)
-  const durationMs = Math.max(0, rawDuration)
+  const now = Date.now()
+  const startedAt = input.startedAt ?? now
   const contextUsedTokens = inputTokens + cachedReadTokens + cachedWriteTokens
   const contextWindowTokens = Math.max(0, input.contextUsage?.window?.tokens ?? 0)
   const { estimatedCostUsd, cacheSavedUsd } = estimateRelayTurnCost({
@@ -131,11 +122,71 @@ export function recordJournalTurnUsage(input: {
     cachedWriteTokens
   })
 
+  if (isRunning) {
+    const elapsedMs = Math.max(0, now - startedAt)
+    const outputTps =
+      outputTokens > 0 && elapsedMs > 0
+        ? Math.round((outputTokens / (elapsedMs / 1000)) * 10) / 10
+        : 0
+    const liveSnap: LiveTurnMetricSnapshot = {
+      sessionId: input.sessionId,
+      turnId: input.turnId,
+      sourceType,
+      relayId,
+      relayName,
+      agent: attr?.agent || input.agent,
+      model,
+      inputTokens,
+      outputTokens,
+      cachedReadTokens,
+      cachedWriteTokens,
+      thoughtTokens: 0,
+      contextUsedTokens,
+      contextWindowTokens,
+      outputTps,
+      durationMs: elapsedMs,
+      estimatedCostUsd,
+      cacheSavedUsd,
+      status: 'streaming',
+      startedAt,
+      updatedAt: now
+    }
+    publishLiveMetricSnapshot(liveSnap)
+    return
+  }
+
+  const turnKey = `${input.sessionId}::${input.turnId}`
+  const sig = `${inputTokens}:${outputTokens}:${cachedReadTokens}:${cachedWriteTokens}`
+  if (recordedTurnSignatures.get(turnKey) === sig) {
+    return
+  }
+  recordedTurnSignatures.set(turnKey, sig)
+  if (recordedTurnSignatures.size > 4000) {
+    const firstKey = recordedTurnSignatures.keys().next().value
+    if (firstKey) {
+      recordedTurnSignatures.delete(firstKey)
+    }
+  }
+
+  const timestamp = input.completedAt ?? now
+  const rawDuration =
+    input.durationMs ??
+    (input.completedAt && input.startedAt ? Math.max(0, input.completedAt - input.startedAt) : 0)
+  const durationMs = Math.max(0, rawDuration)
+  const gatewayHint = consumeGatewayLiveHint(input.sessionId)
+  const outputTps =
+    outputTokens > 0 && durationMs > 0
+      ? Math.round((outputTokens / (durationMs / 1000)) * 10) / 10
+      : 0
+
   const entry: StoredTurnEvent = {
     turnKey,
+    sessionId: input.sessionId,
+    turnId: input.turnId,
     timestamp,
     date: formatLocalDate(timestamp),
     sourceType,
+    ...(gatewayHint?.failoverActive ? { failoverActive: true } : {}),
     relayId,
     relayName,
     agent: attr?.agent || input.agent,
@@ -148,9 +199,36 @@ export function recordJournalTurnUsage(input: {
     contextUsedTokens,
     contextWindowTokens,
     durationMs,
+    ...(gatewayHint?.ttftMs !== undefined ? { ttftMs: gatewayHint.ttftMs } : {}),
     estimatedCostUsd,
     cacheSavedUsd
   }
+
+  publishLiveMetricSnapshot({
+    sessionId: input.sessionId,
+    turnId: input.turnId,
+    sourceType,
+    failoverActive: gatewayHint?.failoverActive,
+    relayId,
+    relayName,
+    agent: entry.agent,
+    model,
+    inputTokens,
+    outputTokens,
+    cachedReadTokens,
+    cachedWriteTokens,
+    thoughtTokens: 0,
+    contextUsedTokens,
+    contextWindowTokens,
+    outputTps,
+    durationMs,
+    ttftMs: gatewayHint?.ttftMs,
+    estimatedCostUsd,
+    cacheSavedUsd,
+    status: 'completed',
+    startedAt: timestamp - durationMs,
+    updatedAt: timestamp
+  })
 
   try {
     const filePath = resolveUsageFilePath()
@@ -189,12 +267,27 @@ function readStoredEvents(): StoredTurnEvent[] {
   return Array.from(byTurn.values()).sort((a, b) => a.timestamp - b.timestamp)
 }
 
+export function getTurnLiveMetric(turnId: string): LiveTurnMetricSnapshot | null {
+  if (!isLiveMetricsHydrated()) {
+    hydrateLiveMetricsFromEvents(readStoredEvents())
+  }
+  return findTurnLiveMetric(turnId)
+}
+
+export function getSessionLiveMetrics(sessionId: string): SessionLiveMetricsPayload {
+  if (!isLiveMetricsHydrated()) {
+    hydrateLiveMetricsFromEvents(readStoredEvents())
+  }
+  return buildSessionLiveMetricsPayload(sessionId)
+}
+
 export function getRelayUsageSummary(filter?: RelayUsageFilter): RelayUsageSummary {
   return aggregateRelayUsageSummary(readStoredEvents(), filter)
 }
 
 export function clearRelayUsageStats(): void {
   recordedTurnSignatures.clear()
+  resetLiveMetricsState()
   const filePath = resolveUsageFilePath()
   if (existsSync(filePath)) {
     writeFileSync(filePath, '', 'utf8')

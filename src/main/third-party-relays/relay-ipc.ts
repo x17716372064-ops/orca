@@ -7,6 +7,8 @@ import { getRelaySecret, getRelaySecretsMeta, setRelaySecret } from './relay-sec
 import {
   clearRelayUsageStats,
   getRelayUsageSummary,
+  getSessionLiveMetrics,
+  getTurnLiveMetric,
   updateSessionUsageRoute
 } from './relay-usage-store'
 import { getGatewaySessionRoute, updateGatewaySessionRoute } from './relay-gateway-server'
@@ -84,6 +86,20 @@ export function registerThirdPartyRelayHandlers(): void {
       return getRelayUsageSummary({ period: 'today' })
     }
     return getRelayUsageSummary(filter)
+  })
+
+  ipcMain.handle('relays:get-turn-live-metric', async (event, turnId: string) => {
+    if (!isTrustedUIRenderer(event.sender) || !turnId) {
+      return null
+    }
+    return getTurnLiveMetric(turnId)
+  })
+
+  ipcMain.handle('relays:get-session-live-metrics', async (event, sessionId: string) => {
+    if (!isTrustedUIRenderer(event.sender) || !sessionId) {
+      return { sessionId: sessionId || '', latest: null, turns: {} }
+    }
+    return getSessionLiveMetrics(sessionId)
   })
 
   ipcMain.handle('relays:clear-usage-stats', async (event) => {

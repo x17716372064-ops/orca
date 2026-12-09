@@ -79,6 +79,7 @@ export type ScopeRelayOverride = {
 export type ThirdPartyRelayConfig = {
   version: 1
   masterEnabled: boolean
+  showChatLiveMetrics?: boolean
   profiles: RelayProfile[]
   bindings: Record<string, AgentRelayBinding>
   overrides: ScopeRelayOverride[]

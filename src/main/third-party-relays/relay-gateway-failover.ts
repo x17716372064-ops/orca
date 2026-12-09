@@ -187,18 +187,21 @@ export function listOfficialCooldowns(
 }
 
 export function recordOfficialCooldown(
-  protocol: GatewayProtocol,
+  p: GatewayProtocol,
   cooldownUntil: number,
   backoffLevel: number
 ): void {
-  officialCooldowns.set(protocol, { cooldownUntil, backoffLevel, probing: false })
+  officialCooldowns.set(p, { cooldownUntil, backoffLevel, probing: false })
 }
-
-export function clearOfficialCooldown(protocol: GatewayProtocol): void {
-  officialCooldowns.delete(protocol)
+export function clearOfficialCooldown(p: GatewayProtocol): void {
+  officialCooldowns.delete(p)
 }
-
-/** 决定本次官方请求是否应先走中转冷却、还是仅放行 1 个并发请求去官方探测恢复。 */
+export function releaseOfficialProbe(p: GatewayProtocol): void {
+  const s = officialCooldowns.get(p)
+  if (s) {
+    s.probing = false
+  }
+}
 export function evaluateCooldownDecision(
   protocol: GatewayProtocol,
   now: number
@@ -207,21 +210,11 @@ export function evaluateCooldownDecision(
   if (!state) {
     return { useFallbackDirectly: false, acquiredProbe: false, state: null }
   }
-  if (now < state.cooldownUntil) {
-    return { useFallbackDirectly: true, acquiredProbe: false, state }
-  }
-  if (state.probing) {
+  if (now < state.cooldownUntil || state.probing) {
     return { useFallbackDirectly: true, acquiredProbe: false, state }
   }
   state.probing = true
   return { useFallbackDirectly: false, acquiredProbe: true, state }
-}
-
-export function releaseOfficialProbe(protocol: GatewayProtocol): void {
-  const state = officialCooldowns.get(protocol)
-  if (state) {
-    state.probing = false
-  }
 }
 
 export function selectFallbackCandidates(

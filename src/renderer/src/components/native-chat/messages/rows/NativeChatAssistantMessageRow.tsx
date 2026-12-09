@@ -143,6 +143,14 @@ export function NativeChatAssistantMessageRow({
           markdown={words}
           messageId={message.role === 'assistant' ? message.id : undefined}
           timestamp={message.timestamp}
+          turnId={message.turnId}
+          model={message.model}
+          usage={message.usage}
+          durationMs={
+            message.completedAt && message.timestamp
+              ? Math.max(0, message.completedAt - message.timestamp)
+              : undefined
+          }
           onScrollToTop={scrollToTop}
           action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
           // Where a pointer hovers, an earlier reply's row takes no height: a 16px strip in the block

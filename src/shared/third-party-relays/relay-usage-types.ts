@@ -5,7 +5,10 @@ export type RelayUsagePeriod = 'today' | '7d' | '30d' | 'all'
 export type RelayUsageEvent = {
   timestamp: number
   date: string
+  sessionId?: string
+  turnId?: string
   sourceType: RelayUsageSourceType
+  failoverActive?: boolean
   relayId: string
   relayName: string
   agent: string
@@ -18,8 +21,41 @@ export type RelayUsageEvent = {
   contextUsedTokens: number
   contextWindowTokens: number
   durationMs: number
+  ttftMs?: number
   estimatedCostUsd: number
   cacheSavedUsd: number
+}
+
+export type LiveTurnMetricSnapshot = {
+  sessionId: string
+  turnId?: string
+  sourceType: RelayUsageSourceType
+  failoverActive?: boolean
+  relayId: string
+  relayName: string
+  agent: string
+  model: string
+  inputTokens: number
+  outputTokens: number
+  cachedReadTokens: number
+  cachedWriteTokens: number
+  thoughtTokens: number
+  contextUsedTokens: number
+  contextWindowTokens: number
+  outputTps: number
+  durationMs: number
+  ttftMs?: number
+  estimatedCostUsd: number
+  cacheSavedUsd: number
+  status: 'streaming' | 'completed'
+  startedAt: number
+  updatedAt: number
+}
+
+export type SessionLiveMetricsPayload = {
+  sessionId: string
+  latest: LiveTurnMetricSnapshot | null
+  turns: Record<string, LiveTurnMetricSnapshot>
 }
 
 export type RelayUsageDailyPoint = {

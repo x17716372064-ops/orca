@@ -249,7 +249,7 @@ function writeStep(
     savedAt,
     command.facts?.stopSettle
   )
-  if (body.kind === 'turn' && body.state !== 'running' && body.contextUsage?.used) {
+  if (body.kind === 'turn') {
     recordJournalTurnUsage({
       sessionId: target.sessionId,
       turnId: body.turnId,

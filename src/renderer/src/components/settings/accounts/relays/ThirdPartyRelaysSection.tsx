@@ -191,6 +191,18 @@ export function ThirdPartyRelaysSection({
         }}
       />
 
+      <SettingsSwitchRow
+        label="聊天界面显示实时模型 / 速度 / 上下文 / 缓存"
+        description="开启后在单聊输入框上方实时展示当前模型、输出速度、上下文与缓存，并在每条回复底部保留快照（群聊仅在消息底部展示）。"
+        checked={config.showChatLiveMetrics !== false}
+        onChange={() => {
+          void saveConfig({
+            ...config,
+            showChatLiveMetrics: config.showChatLiveMetrics === false
+          })
+        }}
+      />
+
       <div className="pt-2">
         <Tabs defaultValue="agents">
           <TabsList className="grid w-full grid-cols-3">

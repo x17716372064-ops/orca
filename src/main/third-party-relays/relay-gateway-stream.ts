@@ -78,14 +78,28 @@ export function filterUpstreamResponseHeaders(
   return outHeaders
 }
 
-export function pipeWebResponse(upstreamRes: Response, res: http.ServerResponse): void {
+export function pipeWebResponse(
+  upstreamRes: Response,
+  res: http.ServerResponse,
+  onFirstByte?: () => void
+): void {
   res.writeHead(upstreamRes.status, filterUpstreamResponseHeaders(upstreamRes))
   if (upstreamRes.body) {
     const nodeStream = Readable.fromWeb(
       upstreamRes.body as unknown as WebReadableStream<Uint8Array>
     )
+    if (onFirstByte) {
+      let fired = false
+      nodeStream.on('data', () => {
+        if (!fired) {
+          fired = true
+          onFirstByte()
+        }
+      })
+    }
     nodeStream.pipe(res)
   } else {
+    onFirstByte?.()
     res.end()
   }
 }

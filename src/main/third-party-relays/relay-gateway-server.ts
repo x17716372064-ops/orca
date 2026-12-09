@@ -21,6 +21,7 @@ import {
   type GatewayRouteState
 } from './relay-gateway-official-handler'
 import { getCachedRelaySecret, getThirdPartyRelayStore } from './relay-secret-store'
+import { recordGatewayLiveHint } from './relay-live-metrics'
 
 export const RELAY_GATEWAY_PLACEHOLDER_KEY = 'orca-relay-managed'
 export type GatewayRouteConfig = GatewayRouteState
@@ -138,6 +139,7 @@ async function handleGatewayRequest(
   const livePolicy = resolveLiveAutoFallbackPolicy(route, storeConfig)
   const autoFallbackOn = !targetProfileId && !explicitEncodedModel && livePolicy.enabled
 
+  const requestStartedAt = Date.now()
   const controller = new AbortController()
   req.on('close', () => {
     if (!res.writableEnded) {
@@ -210,7 +212,21 @@ async function handleGatewayRequest(
           res.end(attempt.bufferedError.buffer)
           return
         }
-        pipeWebResponse(attempt.response, res)
+        const requestModel =
+          parsedBodyJson && typeof parsedBodyJson.model === 'string'
+            ? parsedBodyJson.model
+            : undefined
+        pipeWebResponse(attempt.response, res, () => {
+          recordGatewayLiveHint({
+            sessionId: route.sessionId,
+            ttftMs: Math.max(0, Date.now() - requestStartedAt),
+            sourceType: 'relay',
+            relayId: profile.id,
+            relayName: profile.name,
+            model: requestModel,
+            failoverActive: false
+          })
+        })
         return
       }
     }

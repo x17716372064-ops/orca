@@ -89,6 +89,7 @@ export function NativeChatComposerField({
   agent,
   launchPrompt,
   workspaceFooter,
+  liveMetricsBar,
   sideChat
 }: NativeChatComposerFieldProps): React.JSX.Element {
   const t = useTranslate()
@@ -258,6 +259,7 @@ export function NativeChatComposerField({
             )}
             className="mb-1.5"
           />
+          {docked ? liveMetricsBar : null}
           {joinedCard}
           <div
             ref={card}
