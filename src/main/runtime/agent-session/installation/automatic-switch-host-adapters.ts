@@ -144,7 +144,8 @@ export function createHostAutomaticSwitchAdapters(
                   rateLimits: deps.usageRateLimits(),
                   liveAccountHomes: () =>
                     liveProviderAccountHomes(getStructuredAgentSessionHost(), provider),
-                  markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
+                  markSignedOut: (id, signedOutAt) =>
+                    selection.markAccountSignedOut(id, signedOutAt),
                   now: Date.now,
                   launchEnv: () => ({
                     ...process.env,

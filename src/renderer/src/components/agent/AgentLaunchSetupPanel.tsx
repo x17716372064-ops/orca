@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
-import { groupModelsByRelaySource } from '../../../../shared/third-party-relays/relay-model-groups'
+import { AgentLaunchGroupedModels } from './AgentLaunchGroupedModels'
 import { agentLaunchSetupModelRows } from './agent-launch-setup-option-rows'
 import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
@@ -333,19 +333,7 @@ export function AgentLaunchSetupPanel({
                       modelInArguments={modelInArguments}
                       onSelect={pickModel}
                     />
-                    {groupModelsByRelaySource(
-                      modelRows.rows,
-                      (m) => m.id,
-                      (m) => m.label
-                    ).map((group) =>
-                      group.heading ? (
-                        <CommandGroup key={group.key} heading={group.heading}>
-                          {group.items.map(renderModelRow)}
-                        </CommandGroup>
-                      ) : (
-                        group.items.map(renderModelRow)
-                      )
-                    )}
+                    <AgentLaunchGroupedModels rows={modelRows.rows} renderRow={renderModelRow} />
                     {[
                       ...modelRows.legacyRows.map(renderModelRow),
                       <AgentPickerLegacyModelsToggle
@@ -403,7 +391,11 @@ export function AgentLaunchSetupPanel({
             onLaunch={(surface, prompt) => {
               const current = getDraft()
               return current
-                ? onUse({ ...acceptAgentPickerArguments(entry, current), surface, ...(prompt ? { prompt } : {}) })
+                ? onUse({
+                    ...acceptAgentPickerArguments(entry, current),
+                    surface,
+                    ...(prompt ? { prompt } : {})
+                  })
                 : false
             }}
           />

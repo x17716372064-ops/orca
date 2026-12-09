@@ -128,4 +128,72 @@ describe('relay-failover', () => {
     expect(explicit.shouldInject).toBe(true)
     expect(explicit.profile?.id).toBe('p1')
   })
+
+  it('supports per-bot workspace overrides without affecting global or other bots', () => {
+    const config: ThirdPartyRelayConfig = {
+      version: 1,
+      masterEnabled: true,
+      profiles: [
+        {
+          id: 'p1',
+          name: 'Relay 1',
+          protocol: 'anthropic',
+          baseUrl: 'https://relay.example.com',
+          authMode: 'anthropic-token',
+          extraEnv: {},
+          extraArgs: [],
+          enabled: true,
+          cachedModels: ['claude-sonnet-4-6'],
+          updatedAt: 1
+        }
+      ],
+      bindings: {
+        claude: {
+          agentId: 'claude',
+          enabled: false,
+          profileId: null,
+          autoFallbackToRelay: false,
+          envOverrides: {},
+          argsOverride: []
+        }
+      },
+      overrides: [
+        {
+          id: 'bot-a',
+          scopeType: 'workspace',
+          scopeId: 'folder-bot-a',
+          scopeLabel: 'Bot A',
+          agentId: 'claude',
+          mode: 'relay',
+          profileId: 'p1',
+          profileIds: ['p1'],
+          autoFallbackToRelay: true,
+          fallbackProfileId: 'p1',
+          envOverrides: {},
+          argsOverride: [],
+          enabled: true,
+          updatedAt: 1
+        }
+      ],
+      customAgents: []
+    }
+
+    const botA = resolveRelayConfigForLaunch(config, {
+      agentId: 'claude',
+      workspaceId: 'folder-bot-a',
+      selectedModel: 'claude-sonnet-4-6'
+    })
+    expect(botA.source).toBe('workspace')
+    expect(botA.shouldInject).toBe(false)
+    expect(botA.autoFallbackToRelay).toBe(true)
+    expect(botA.fallbackProfileId).toBe('p1')
+
+    const botB = resolveRelayConfigForLaunch(config, {
+      agentId: 'claude',
+      workspaceId: 'folder-bot-b',
+      selectedModel: 'claude-sonnet-4-6'
+    })
+    expect(botB.source).toBe('bypass')
+    expect(botB.autoFallbackToRelay).toBeUndefined()
+  })
 })

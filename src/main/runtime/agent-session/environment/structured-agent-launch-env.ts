@@ -51,10 +51,13 @@ export function structuredAgentLaunchEnv(
   sessionId?: string | null
 ): Record<string, string> {
   const agentEnv = isTuiAgent(agent) ? resolveTuiAgentLaunchEnv(agent, settings) : {}
+  const normalizedWorkspaceId = workspaceId?.startsWith('id:')
+    ? workspaceId.slice(3)
+    : (workspaceId ?? null)
   let projectId: string | null = null
-  if (workspaceId) {
-    const sepIndex = workspaceId.indexOf('::')
-    const candidateRepoId = sepIndex > 0 ? workspaceId.slice(0, sepIndex) : null
+  if (normalizedWorkspaceId) {
+    const sepIndex = normalizedWorkspaceId.indexOf('::')
+    const candidateRepoId = sepIndex > 0 ? normalizedWorkspaceId.slice(0, sepIndex) : null
     const store = getThirdPartyRelayStore()
     if (candidateRepoId && store?.getRepos().some((repo) => repo.id === candidateRepoId)) {
       projectId = candidateRepoId
@@ -62,7 +65,7 @@ export function structuredAgentLaunchEnv(
   }
   const resolvedRelay = resolveRelayConfigForLaunch(settings.thirdPartyRelays, {
     agentId: agent,
-    workspaceId: workspaceId ?? null,
+    workspaceId: normalizedWorkspaceId,
     projectId,
     selectedModel: selectedModel ?? null
   })
@@ -128,6 +131,8 @@ export function structuredAgentLaunchEnv(
       {
         agentId: agent,
         protocol: gatewayProtocol,
+        workspaceId: normalizedWorkspaceId,
+        projectId,
         activeProfileId,
         activeModelId,
         autoFallbackToRelay: Boolean(effectiveRelay.autoFallbackToRelay),

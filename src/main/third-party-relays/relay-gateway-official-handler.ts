@@ -26,6 +26,8 @@ import { getCachedRelaySecret } from './relay-secret-store'
 export type GatewayRouteState = {
   agentId: string
   protocol: GatewayProtocol
+  workspaceId?: string | null
+  projectId?: string | null
   activeProfileId: string | null
   activeModelId?: string | null
   autoFallbackToRelay?: boolean

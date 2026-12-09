@@ -278,7 +278,9 @@ export async function acquireCodexStructuredSession(input: {
           translator,
           dispatchEchoes,
           subagentExecutions,
-          setPrimaryThreadId: (threadId) => { primaryThreadId = threadId },
+          setPrimaryThreadId: (threadId) => {
+            primaryThreadId = threadId
+          },
           forceCloseUnexpected: input.forceCloseUnexpected,
           ...(unbindReadingControl ? { unbindReadingControl } : {})
         },
@@ -293,7 +295,10 @@ export async function acquireCodexStructuredSession(input: {
         registry: acquisitions,
         attempt,
         cause: error,
-        dispose: () => { unbindReadingControl?.(); translator?.dispose() }
+        dispose: () => {
+          unbindReadingControl?.()
+          translator?.dispose()
+        }
       })
     }
     acquisitions.deleteIfCurrent(sessionId, attempt)

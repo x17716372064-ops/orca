@@ -101,6 +101,23 @@ export function profileHasModel(
   return false
 }
 
+export function buildIntendedOptionsWithoutRelayPrefix(options?: {
+  model?: string
+  effort?: string
+}):
+  | { intendedOptions: { model: string | undefined; effort: string | undefined } }
+  | Record<string, never> {
+  if (!options?.model && !options?.effort) {
+    return {}
+  }
+  return {
+    intendedOptions: {
+      model: options.model ? stripRelayModelPrefix(options.model) : undefined,
+      effort: options.effort
+    }
+  }
+}
+
 export function profileDeclaresAnyModels(
   profile: RelayProfile,
   modelOverride: string | undefined

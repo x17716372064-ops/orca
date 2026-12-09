@@ -68,8 +68,8 @@ export function tryActivateRelayFailoverForCuts(args: {
   }
   const resolved = resolveRelayConfigForLaunch(args.relayConfig, {
     agentId: args.provider,
-    workspaceId: firstCut.record.location.workspaceId ?? null,
-    selectedModel: firstCut.record.options?.model ?? null
+    workspaceId: firstCut.record?.location.workspaceId ?? null,
+    selectedModel: firstCut.record?.options?.model ?? null
   })
   const fallbackProfile = resolved.fallbackProfileId
     ? resolved.profiles?.find((p) => p.id === resolved.fallbackProfileId && p.enabled)
@@ -87,7 +87,7 @@ export function tryActivateRelayFailoverForCuts(args: {
       sessionId: item.id,
       agentId: args.provider,
       fallbackProfileId: fallbackProfile.id,
-      fallbackModel: resolveFallbackModelForProfile(item.record.options?.model, fallbackProfile),
+      fallbackModel: resolveFallbackModelForProfile(item.record?.options?.model, fallbackProfile),
       officialResetsAt: resetAt,
       activatedAt: now
     })

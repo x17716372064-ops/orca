@@ -95,11 +95,15 @@ function isLiveAutoFallbackEnabled(
   if (!storeConfig) {
     return Boolean(route.autoFallbackToRelay)
   }
-  if (!storeConfig.masterEnabled) {
-    return false
+  const resolved = resolveRelayConfigForLaunch(storeConfig, {
+    agentId: route.agentId,
+    workspaceId: route.workspaceId ?? null,
+    projectId: route.projectId ?? null
+  })
+  if (resolved.source === 'paused' || resolved.source === 'direct') {
+    return Boolean(resolved.autoFallbackToRelay)
   }
-  const binding = storeConfig.bindings[route.agentId]
-  return binding ? Boolean(binding.autoFallbackToRelay) : Boolean(route.autoFallbackToRelay)
+  return Boolean(resolved.autoFallbackToRelay)
 }
 
 async function handleGatewayRequest(

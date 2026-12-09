@@ -12,9 +12,9 @@ import {
   resolveCommittedStructuredAgentSessionAdoptionIntent,
   requireUnownedStructuredAgentSessionAdoption,
   resolveStructuredAgentSessionAdoptionForCreate,
-  structuredAgentSessionAdoptAttach,
   type StructuredAgentSessionCreateIntentInput
 } from '../../agent-session/ownership/structured-agent-session-create-adoption'
+import { buildCreateSupportAdoption } from './structured-session-adopt-helper'
 import type { AgentSessionAttachParams } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { structuredAgentCreateSupportAt } from '../../agent-session/launch/structured-agent-create-support-at'
@@ -252,48 +252,56 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       selectedModel: rawSelectedModel
     })
     return {
-      envelope: { sessionId: input.envelope.sessionId, clientOperationId: input.envelope.clientOperationId, expectedRuntimeFence: null, payloadFingerprint: '' },
+      envelope: {
+        sessionId: input.envelope.sessionId,
+        clientOperationId: input.envelope.clientOperationId,
+        expectedRuntimeFence: null,
+        payloadFingerprint: ''
+      },
       location,
       provider: input.agent,
       agent: input.agent,
       accountHome: adoption ? adoption.accountHome : selectedAccountHome,
       ...(cleanOptions ? { options: cleanOptions } : {}),
-      ...(input.resumeFrom && adoption
-        ? {
-            adopt: structuredAgentSessionAdoptAttach({
-              definition,
-              handleNamesTranscript: transcriptImport!.handleNamesTranscript,
-              ...(input.agent === 'codex'
-                ? { conversationStore: transcriptImport!.conversationStore({ accountHome: adoption.accountHome, launchEnv }) ?? undefined }
-                : {}),
-              transcriptPath: adoption.transcriptPath,
-              providerSessionId: input.resumeFrom.providerSessionId,
-              workspaceCwd: adoption.folder,
-              conversationName: adoption.conversationName
-            })
-          }
-        : {}),
-      ...(adoption && adoption.folder !== workspaceCwd ? { hostLaunchDirectory: adoption.folder } : {}),
+      ...buildCreateSupportAdoption({
+        agent: input.agent,
+        definition,
+        transcriptImport,
+        adoption,
+        launchEnv,
+        providerSessionId: input.resumeFrom?.providerSessionId,
+        workspaceCwd
+      }),
       runtimeKind: 'native'
     }
   }
 
   restoreStructuredAgentSessionTabs(): Promise<void> {
-    this.structuredAgentSessionTabRestorePromise ??= this.restoreStructuredAgentSessionTabsOnce().then(
-      () => {
-        if (this.structuredAgentSessionInventoryUnverifiable || !getStructuredAgentSessionHost()) {
+    this.structuredAgentSessionTabRestorePromise ??=
+      this.restoreStructuredAgentSessionTabsOnce().then(
+        () => {
+          if (
+            this.structuredAgentSessionInventoryUnverifiable ||
+            !getStructuredAgentSessionHost()
+          ) {
+            this.structuredAgentSessionTabRestorePromise = null
+          }
+        },
+        (error) => {
           this.structuredAgentSessionTabRestorePromise = null
+          throw error
         }
-      },
-      (error) => { this.structuredAgentSessionTabRestorePromise = null; throw error }
-    )
+      )
     return this.structuredAgentSessionTabRestorePromise
   }
 
   prepareStructuredAgentSessionStartupRestoration(): Promise<void> {
     this.structuredAgentSessionStartupRestorePromise ??= this.continueAfterStartupRestoration(
       this.prepareStructuredAgentSessionStartupRestorationOnce()
-    ).catch((error) => { this.structuredAgentSessionStartupRestorePromise = null; throw error })
+    ).catch((error) => {
+      this.structuredAgentSessionStartupRestorePromise = null
+      throw error
+    })
     return this.structuredAgentSessionStartupRestorePromise
   }
 
@@ -304,7 +312,9 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       return
     }
     await ensureStructuredAgentSessionHostUnlessRefused(() =>
-      ensureStructuredAgentSessionHostAfterStartupOpen(startup?.opened, (request) => this.ensureStructuredAgentSessionHost(request))
+      ensureStructuredAgentSessionHostAfterStartupOpen(startup?.opened, (request) =>
+        this.ensureStructuredAgentSessionHost(request)
+      )
     )
     await this.refreshMobileSessionPtyRecords()
     await getStructuredAgentSessionHost()?.reconcileRestartLeases()

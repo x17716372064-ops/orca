@@ -3,7 +3,7 @@ import {
   launchAntigravityChatAuth
 } from '../../antigravity/antigravity-chat-auth-environment'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
-import { stripRelayModelPrefix } from '../../../shared/third-party-relays/relay-resolver'
+import { buildIntendedOptionsWithoutRelayPrefix } from '../../../shared/third-party-relays/relay-resolver-helpers'
 import type { McpServer } from '../generated/acp-protocol.generated'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
@@ -303,16 +303,26 @@ export function acpStructuredLaunchPart(
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         ...(model ? { launchModel: model } : {}),
-        ...(record.options?.model || record.options?.effort
-          ? { intendedOptions: { model: record.options.model ? stripRelayModelPrefix(record.options.model) : undefined, effort: record.options.effort } }
-          : {}),
+        ...buildIntendedOptionsWithoutRelayPrefix(record.options),
         ...(launchedVersion ? { version: launchedVersion } : {}),
         accountHome,
         ...(movedHome ? { launchedAccountHome: movedHome } : {}),
         ...(kept ? { kept } : {}),
-        resume: await resolveAcpLaunchResume({ agent: spec.agent, sessionId: identity.sessionId, dialect: spec.dialect, providerHandleChain: record.providerHandleChain, savedSession: deps.savedSession })
+        resume: await resolveAcpLaunchResume({
+          agent: spec.agent,
+          sessionId: identity.sessionId,
+          dialect: spec.dialect,
+          providerHandleChain: record.providerHandleChain,
+          savedSession: deps.savedSession
+        })
       },
-      env: launchMcp.withDirectBridgedMcpEnv(spec, visualsEnv.withNativeChatVisualsEnv(withSessionMcpToolsEnv(launched.env, tools), visualsLoaded)),
+      env: launchMcp.withDirectBridgedMcpEnv(
+        spec,
+        visualsEnv.withNativeChatVisualsEnv(
+          withSessionMcpToolsEnv(launched.env, tools),
+          visualsLoaded
+        )
+      ),
       inheritedEnvToDelete: [
         ...launched.envToDelete,
         ...launchMcp.directBridgedMcpEnvToDelete(spec),
