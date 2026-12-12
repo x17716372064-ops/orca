@@ -238,9 +238,20 @@ export function useRelaySessionModelChoices(
   return { choices, currentValue, selectModel }
 }
 
+async function saveCurrentModels(
+  change: (current: ThirdPartyRelayConfig) => ThirdPartyRelayConfig | null
+) {
+  const store = useAppStore.getState()
+  const latest = store.settings?.thirdPartyRelays
+  const next = latest && change(latest)
+  if (next) {
+    await store.updateSettingsOrThrow({ thirdPartyRelays: next })
+  }
+}
+
 export async function autoFetchRelayProfileModels(
   profileId: string,
-  saveConfig: (nextConfig: ThirdPartyRelayConfig) => Promise<void>
+  saveConfig = saveCurrentModels
 ): Promise<string | null> {
   const config = useAppStore.getState().settings?.thirdPartyRelays
   const target = config?.profiles.find((p) => p.id === profileId)
@@ -256,10 +267,39 @@ export async function autoFetchRelayProfileModels(
   if (!res.ok || res.models.length === 0) {
     return null
   }
-  const latest = useAppStore.getState().settings?.thirdPartyRelays ?? config
-  const profiles = latest.profiles.map((p) =>
-    p.id === profileId ? { ...p, cachedModels: res.models, updatedAt: Date.now() } : p
-  )
-  await saveConfig({ ...latest, profiles })
+  let applied = false
+  await saveConfig((latest) => {
+    const current = latest.profiles.find((p) => p.id === profileId)
+    if (
+      !current ||
+      current.updatedAt !== target.updatedAt ||
+      current.baseUrl !== target.baseUrl ||
+      current.protocol !== target.protocol ||
+      current.authMode !== target.authMode
+    ) {
+      return null
+    }
+    const profiles = latest.profiles.map((p) =>
+      p.id === profileId
+        ? {
+            ...p,
+            cachedModels: res.models,
+            updatedAt: Date.now(),
+            lastTest: {
+              ok: true,
+              status: res.status,
+              message: res.message,
+              latencyMs: res.latencyMs,
+              testedAt: Date.now()
+            }
+          }
+        : p
+    )
+    applied = true
+    return { ...latest, profiles }
+  })
+  if (!applied) {
+    return null
+  }
   return `已自动同步「${target.name}」的 ${res.models.length} 个模型`
 }

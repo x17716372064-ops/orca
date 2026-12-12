@@ -29,7 +29,17 @@ export function buildRelayLaunchInjection(
   const profile = resolved.profile
   const env: Record<string, string> = {}
   const baseUrl = normalizeRelayBaseUrl(profile.baseUrl)
-  const model = stripRelayModelPrefix(resolved.modelOverride || profile.defaultModel || '').trim()
+  const appendedArgs = [...(profile.extraArgs ?? []), ...(resolved.argsOverride ?? [])]
+  const modelAgent = agentId === 'codex' || agentId === 'gemini'
+  const tokens = baseCommand.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
+  const explicit =
+    modelAgent &&
+    [...tokens, ...appendedArgs].some((arg) =>
+      /^(--model|-m)(=|$)/.test(arg.replace(/^["']|["']$/g, ''))
+    )
+  const model = explicit
+    ? ''
+    : stripRelayModelPrefix(resolved.modelOverride || profile.defaultModel || '').trim()
   const key = apiKey?.trim() || ''
 
   // dsh uses an isolated --patch provider ("orca-relay") + ORCA_DSH_RELAY_API_KEY so official
@@ -167,12 +177,7 @@ export function buildRelayLaunchInjection(
     }
   }
 
-  const appendedArgs = [...(profile.extraArgs ?? []), ...(resolved.argsOverride ?? [])]
-  if (
-    model &&
-    (agentId === 'codex' || agentId === 'gemini') &&
-    !appendedArgs.some((arg) => arg === '--model' || arg === '-m')
-  ) {
+  if (model && modelAgent) {
     appendedArgs.push('--model', model)
   }
 

@@ -19,6 +19,40 @@ function makeProfile(partial: Partial<RelayProfile> & { id: string; name: string
 }
 
 describe('third-party relay env builder', () => {
+  it('preserves an explicit CLI model and skips global routing for unknown project ownership', () => {
+    const config = createDefaultThirdPartyRelayConfig()
+    config.profiles = [makeProfile({ id: 'a', name: 'A', defaultModel: 'fallback' })]
+    config.bindings.codex = { ...config.bindings.codex, enabled: true, profileId: 'a' }
+    const resolved = resolveRelayConfigForLaunch(config, { agentId: 'codex' })
+    for (const command of ['codex --model chosen', 'codex -m chosen', 'codex --model=chosen']) {
+      expect(buildRelayLaunchInjection(resolved, null, command, 'codex').command).toBe(command)
+    }
+    config.overrides = [
+      {
+        id: 'rule',
+        scopeType: 'project',
+        scopeId: 'repo',
+        scopeLabel: 'repo',
+        agentId: '*',
+        mode: 'direct',
+        profileId: null,
+        envOverrides: {},
+        argsOverride: [],
+        enabled: true,
+        updatedAt: 1
+      }
+    ]
+    expect(
+      resolveRelayConfigForLaunch(config, { agentId: 'codex', workspaceId: 'unknown' }).shouldInject
+    ).toBe(false)
+    expect(
+      resolveRelayConfigForLaunch(config, {
+        agentId: 'codex',
+        workspaceId: 'known',
+        projectId: 'other'
+      }).source
+    ).toBe('global')
+  })
   it('injects independent relay env per agent including deepseek', () => {
     const config = createDefaultThirdPartyRelayConfig()
     config.profiles = [

@@ -1,0 +1,13 @@
+{
+  "name": "orca-relay-manager",
+  "version": "0.1.1",
+  "private": true,
+  "description": "Orca plugin for managing third-party API relays per agent and workspace/project.",
+  "scripts": {
+    "types": "orca plugin types .",
+    "validate": "orca plugin validate .",
+    "check": "orca plugin check .",
+    "test": "orca plugin test .",
+    "sync:orca": "orca plugin types . && orca plugin validate . && orca plugin check . && orca plugin test ."
+  }
+}

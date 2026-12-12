@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, Search, Zap } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import {
@@ -56,8 +56,18 @@ export function RelayProfileDialog({
   const [probeStatus, setProbeStatus] = useState<{ ok: boolean; message: string } | null>(null)
   const [latestTest, setLatestTest] = useState<RelayTestSummary | undefined>(undefined)
   const [fetchedModels, setFetchedModels] = useState<string[]>([])
+  const revision = useRef(0)
+  const invalidate = () => {
+    revision.current++
+    setProbeBusy(false)
+    setProbeStatus(null)
+    setLatestTest(undefined)
+    setFetchedModels([])
+  }
 
   useEffect(() => {
+    revision.current++
+    setProbeBusy(false)
     if (!open) {
       return
     }
@@ -89,45 +99,48 @@ export function RelayProfileDialog({
   }, [open, editingProfile])
 
   const protocolPreset = RELAY_PROTOCOL_PRESETS[protocol]
+  const sameEndpoint =
+    editingProfile &&
+    editingProfile.protocol === protocol &&
+    normalizeRelayBaseUrl(editingProfile.baseUrl) === normalizeRelayBaseUrl(baseUrl)
+  const probeId = !clearKey && sameEndpoint ? editingProfile.id : undefined
 
-  const handleTest = async (): Promise<void> => {
+  const handleProbe = async (method: 'testConnection' | 'fetchModels'): Promise<void> => {
+    const ticket = ++revision.current
     setProbeBusy(true)
     setProbeStatus(null)
     try {
-      const res = await window.api.thirdPartyRelays.testConnection({
-        profileId: editingProfile?.id,
+      const res = await window.api.thirdPartyRelays[method]({
+        profileId: probeId,
         protocol,
         baseUrl,
         authMode,
         apiKey: apiKey.trim() || undefined
       })
+      if (ticket !== revision.current) {
+        return
+      }
       setProbeStatus({ ok: res.ok, message: res.message })
-      setLatestTest(res)
-    } catch (error) {
-      setProbeStatus({ ok: false, message: error instanceof Error ? error.message : String(error) })
-    } finally {
-      setProbeBusy(false)
-    }
-  }
-
-  const handleFetchModels = async (): Promise<void> => {
-    setProbeBusy(true)
-    setProbeStatus(null)
-    try {
-      const res = await window.api.thirdPartyRelays.fetchModels({
-        profileId: editingProfile?.id,
-        protocol,
-        baseUrl,
-        authMode,
-        apiKey: apiKey.trim() || undefined
+      setLatestTest({
+        ok: res.ok,
+        message: res.message,
+        status: res.status,
+        latencyMs: res.latencyMs,
+        testedAt: Date.now()
       })
-      setProbeStatus({ ok: res.ok, message: res.message })
-      if (res.models.length > 0) {
-        setFetchedModels(res.models)
+      if ('models' in res) {
+        setFetchedModels(res.ok ? res.models : [])
+      } else if (!res.ok) {
+        setFetchedModels([])
       }
     } catch (error) {
+      if (ticket !== revision.current) {
+        return
+      }
+      invalidate()
       setProbeStatus({ ok: false, message: error instanceof Error ? error.message : String(error) })
-    } finally {
+    }
+    if (ticket === revision.current) {
       setProbeBusy(false)
     }
   }
@@ -150,8 +163,8 @@ export function RelayProfileDialog({
       extraEnv: parseRelayEnvText(extraEnv),
       extraArgs: editingProfile?.extraArgs ?? [],
       enabled,
-      cachedModels: fetchedModels.length > 0 ? fetchedModels : (editingProfile?.cachedModels ?? []),
-      lastTest: latestTest ?? editingProfile?.lastTest,
+      cachedModels: fetchedModels,
+      lastTest: latestTest,
       updatedAt: Date.now()
     }
     await onSave(profile, apiKey, clearKey)
@@ -185,6 +198,7 @@ export function RelayProfileDialog({
                 value={protocol}
                 onValueChange={(v) => {
                   const nextP = v as RelayProtocol
+                  invalidate()
                   setProtocol(nextP)
                   setAuthMode(RELAY_PROTOCOL_PRESETS[nextP].defaultAuthMode)
                 }}
@@ -204,7 +218,13 @@ export function RelayProfileDialog({
 
             <div className="space-y-1">
               <label className="text-xs font-medium">鉴权环境变量</label>
-              <Select value={authMode} onValueChange={(v) => setAuthMode(v as RelayAuthMode)}>
+              <Select
+                value={authMode}
+                onValueChange={(v) => {
+                  invalidate()
+                  setAuthMode(v as RelayAuthMode)
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -225,7 +245,10 @@ export function RelayProfileDialog({
               <Input
                 value={customEnvName}
                 placeholder="例如 MY_RELAY_API_KEY"
-                onChange={(e) => setCustomEnvName(e.target.value)}
+                onChange={(e) => {
+                  invalidate()
+                  setCustomEnvName(e.target.value)
+                }}
               />
             </div>
           ) : null}
@@ -235,7 +258,10 @@ export function RelayProfileDialog({
             <Input
               value={baseUrl}
               placeholder={protocolPreset.baseUrlPlaceholder}
-              onChange={(e) => setBaseUrl(e.target.value)}
+              onChange={(e) => {
+                invalidate()
+                setBaseUrl(e.target.value)
+              }}
             />
           </div>
 
@@ -251,6 +277,7 @@ export function RelayProfileDialog({
               value={apiKey}
               placeholder="sk-..."
               onChange={(e) => {
+                invalidate()
                 setApiKey(e.target.value)
                 if (e.target.value) {
                   setClearKey(false)
@@ -259,7 +286,16 @@ export function RelayProfileDialog({
             />
             {editingProfile && secretMeta?.hasKey ? (
               <div className="flex items-center gap-2 pt-1">
-                <Switch checked={clearKey} onCheckedChange={setClearKey} />
+                <Switch
+                  checked={clearKey}
+                  onCheckedChange={(v) => {
+                    invalidate()
+                    if (v) {
+                      setApiKey('')
+                    }
+                    setClearKey(v)
+                  }}
+                />
                 <span className="text-xs text-muted-foreground">清空已保存密钥</span>
               </div>
             ) : null}
@@ -271,7 +307,7 @@ export function RelayProfileDialog({
               size="sm"
               variant="outline"
               disabled={probeBusy}
-              onClick={handleTest}
+              onClick={() => void handleProbe('testConnection')}
             >
               {probeBusy ? (
                 <Loader2 className="mr-1.5 size-3.5 animate-spin" />
@@ -285,7 +321,7 @@ export function RelayProfileDialog({
               size="sm"
               variant="outline"
               disabled={probeBusy}
-              onClick={handleFetchModels}
+              onClick={() => void handleProbe('fetchModels')}
             >
               <Search className="mr-1.5 size-3.5" />
               获取模型
@@ -366,7 +402,10 @@ export function RelayProfileDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             取消
           </Button>
-          <Button disabled={!name.trim() || !baseUrl.trim()} onClick={() => void handleSubmit()}>
+          <Button
+            disabled={probeBusy || !name.trim() || !baseUrl.trim()}
+            onClick={() => void handleSubmit()}
+          >
             保存中转站
           </Button>
         </DialogFooter>

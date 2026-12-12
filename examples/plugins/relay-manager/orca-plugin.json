@@ -1,0 +1,59 @@
+{
+  "manifestVersion": 2,
+  "id": "orca-relay-manager",
+  "name": "Relay Manager",
+  "version": "0.1.1",
+  "description": "Manage third-party API relays per AI agent and per workspace/project, with encrypted API keys and connectivity/model discovery.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "orca-relay-manager",
+        "title": "Relay Manager",
+        "icon": "globe",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "relay-status",
+        "text": "Relay: 0 代理",
+        "icon": "globe",
+        "tooltip": "第三方中转管理状态"
+      }
+    ],
+    "commands": [
+      {
+        "id": "relay.toggleMaster",
+        "title": "Relay: 切换第三方中转总开关"
+      },
+      {
+        "id": "relay.status",
+        "title": "Relay: 查看当前中转配置摘要"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "agent.launch.before",
+        "onError": "pass"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    },
+    {
+      "kind": "workspace:read"
+    }
+  ]
+}

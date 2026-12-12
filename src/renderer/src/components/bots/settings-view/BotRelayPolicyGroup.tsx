@@ -38,7 +38,7 @@ const AUTO_MATCH_MODEL_VALUE = '__auto_match__'
 
 const MODE_LABELS: Record<BotRelayMode, string> = {
   global: '跟随全局设置',
-  direct: '仅使用官方（强制直连）',
+  direct: '沿用代理原配置（跳过内置中转）',
   'official-fallback': '官方优先 · 额度耗尽自动切中转',
   relay: '固定使用中转站'
 }
@@ -208,21 +208,15 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
       return
     }
     setFetchingModels(true)
-    void autoFetchRelayProfileModels(activeProfile.id, (nextCfg) =>
-      updateSettings({ thirdPartyRelays: nextCfg })
-    )
+    void autoFetchRelayProfileModels(activeProfile.id)
       .then((msg) => toast[msg ? 'success' : 'error'](msg ?? '未能拉取到模型列表'))
       .finally(() => setFetchingModels(false))
   }
 
   const statusBadgeText =
-    mode === 'global'
-      ? '跟随全局'
-      : mode === 'direct'
-        ? '仅直连官方'
-        : mode === 'official-fallback'
-          ? `官方优先 · ${activeProfile?.name ?? '未选站'}`
-          : `固定中转 · ${activeProfile?.name ?? '未选站'}`
+    mode === 'global' || mode === 'direct'
+      ? MODE_LABELS[mode]
+      : `${mode === 'official-fallback' ? '官方优先' : '固定中转'} · ${activeProfile?.name ?? '未选站'}`
 
   if (!supportsRelay) {
     return (

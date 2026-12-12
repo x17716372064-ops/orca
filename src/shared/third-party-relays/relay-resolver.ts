@@ -220,7 +220,7 @@ export function resolveRelayConfigForLaunch(
         profile: null,
         envOverrides: {},
         argsOverride: [],
-        reason: `命中工作区覆盖（${wsOverride.scopeLabel}）：强制直连官方`
+        reason: `工作区（${wsOverride.scopeLabel}）沿用代理原配置`
       }
     }
     const profiles = findEnabledProfiles(config.profiles, wsOverride)
@@ -235,6 +235,25 @@ export function resolveRelayConfigForLaunch(
     }
   }
 
+  if (
+    target.workspaceId &&
+    !target.projectId &&
+    config.overrides.some(
+      (r) =>
+        r.enabled &&
+        r.scopeType === 'project' &&
+        (r.agentId === '*' || candidates.includes(r.agentId))
+    )
+  ) {
+    return {
+      source: 'bypass',
+      shouldInject: false,
+      profile: null,
+      envOverrides: {},
+      argsOverride: [],
+      reason: '无法确认工作区所属项目，跳过全局中转'
+    }
+  }
   const projectOverride = findMatchingOverride(
     config.overrides,
     'project',
@@ -249,7 +268,7 @@ export function resolveRelayConfigForLaunch(
         profile: null,
         envOverrides: {},
         argsOverride: [],
-        reason: `命中项目覆盖（${projectOverride.scopeLabel}）：强制直连官方`
+        reason: `项目（${projectOverride.scopeLabel}）沿用代理原配置`
       }
     }
     const profiles = findEnabledProfiles(config.profiles, projectOverride)
@@ -286,6 +305,6 @@ export function resolveRelayConfigForLaunch(
     profile: null,
     envOverrides: {},
     argsOverride: [],
-    reason: '未启用中转，按默认直连启动'
+    reason: '未启用中转，沿用代理原配置'
   }
 }

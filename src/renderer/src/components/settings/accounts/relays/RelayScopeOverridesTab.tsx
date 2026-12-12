@@ -17,7 +17,7 @@ export function RelayScopeOverridesTab({
 }: {
   config: ThirdPartyRelayConfig
   activeWorktreeId: string | null | undefined
-  onSaveConfig: (next: ThirdPartyRelayConfig) => Promise<void>
+  onSaveConfig: (change: (current: ThirdPartyRelayConfig) => ThirdPartyRelayConfig) => Promise<void>
   onOpenNew: (preset: { type: RelayScopeType; id: string } | null) => void
   onOpenEdit: (ov: ScopeRelayOverride) => void
 }): React.JSX.Element {
@@ -55,7 +55,7 @@ export function RelayScopeOverridesTab({
             '未知中转'
           const modeBadge =
             ov.mode === 'direct'
-              ? '强制直连'
+              ? '沿用代理原配置'
               : ov.autoFallbackToRelay
                 ? `官方优先 → ${relayName}`
                 : relayName
@@ -94,10 +94,10 @@ export function RelayScopeOverridesTab({
                   variant="ghost"
                   className="size-8 text-destructive"
                   onClick={() => {
-                    void onSaveConfig({
-                      ...config,
-                      overrides: config.overrides.filter((item) => item.id !== ov.id)
-                    })
+                    void onSaveConfig((current) => ({
+                      ...current,
+                      overrides: current.overrides.filter((item) => item.id !== ov.id)
+                    }))
                   }}
                 >
                   <Trash2 className="size-3.5" />

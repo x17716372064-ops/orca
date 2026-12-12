@@ -17,6 +17,16 @@ const TEST_FILE_NAME = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 // Mirror literals must appear in runner sources; list manual rows each run so their lack of CI remains visible.
 const NON_UNIT_TEST_RUNNERS = [
   {
+    name: 'Relay Manager (orca plugin test examples/plugins/relay-manager)',
+    manual: true,
+    include: [
+      'examples/plugins/relay-manager/src/*.test.ts',
+      'examples/plugins/relay-manager/src/*.test.tsx'
+    ],
+    sources: ['examples/plugins/relay-manager/package.json'],
+    mirrors: ['"test": "orca plugin test ."']
+  },
+  {
     name: 'Playwright e2e',
     include: ['tests/e2e/**/*.spec.ts'],
     sources: ['tests/playwright.config.ts'],

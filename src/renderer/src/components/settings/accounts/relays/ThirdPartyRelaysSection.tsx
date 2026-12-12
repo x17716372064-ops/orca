@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Globe, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
@@ -39,7 +40,7 @@ export function ThirdPartyRelaysSection({
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
 }): React.JSX.Element {
   const repos = useAppStore((s) => s.repos)
-  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
+  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
 
   const config: ThirdPartyRelayConfig = useMemo(
@@ -95,16 +96,31 @@ export function ThirdPartyRelaysSection({
 
   const agentIds = useMemo(() => deriveRelayAgentIds(config), [config])
 
-  const saveConfig = async (nextConfig: ThirdPartyRelayConfig): Promise<void> => {
-    const pruned = pruneStaleRelayLaunchChoices(
-      useAppStore.getState().settings?.agentLaunchChoices,
-      nextConfig
-    )
-    await updateSettings({
-      thirdPartyRelays: nextConfig,
-      ...(pruned ? { agentLaunchChoices: pruned } : {})
+  const queue = useRef(Promise.resolve())
+  const saveConfig = (
+    change: (current: ThirdPartyRelayConfig) => ThirdPartyRelayConfig | null
+  ): Promise<void> => {
+    const task = queue.current.then(async () => {
+      const nextConfig = change(
+        normalizeThirdPartyRelayConfig(useAppStore.getState().settings?.thirdPartyRelays ?? config)
+      )
+      if (!nextConfig) {
+        return
+      }
+      const pruned = pruneStaleRelayLaunchChoices(
+        useAppStore.getState().settings?.agentLaunchChoices,
+        nextConfig
+      )
+      await updateSettings({
+        thirdPartyRelays: nextConfig,
+        ...(pruned ? { agentLaunchChoices: pruned } : {})
+      })
+      forgetHostModelCatalogSnapshots({ kind: 'local' })
     })
-    forgetHostModelCatalogSnapshots({ kind: 'local' })
+    queue.current = task.catch((error) => {
+      toast.error(String(error))
+    })
+    return task
   }
 
   const handleSaveRelay = async (
@@ -117,19 +133,22 @@ export function ThirdPartyRelaysSection({
     } else if (apiKey.trim()) {
       await window.api.thirdPartyRelays.setSecret(nextProfile.id, apiKey.trim())
     }
-    const exists = config.profiles.some((p) => p.id === nextProfile.id)
-    const profiles = exists
-      ? config.profiles.map((p) => (p.id === nextProfile.id ? nextProfile : p))
-      : [...config.profiles, nextProfile]
-    await saveConfig({ ...config, profiles })
-    await refreshSecretsMeta(profiles.map((p) => p.id))
+    await saveConfig((current) => {
+      const exists = current.profiles.some((p) => p.id === nextProfile.id)
+      const profiles = exists
+        ? current.profiles.map((p) => (p.id === nextProfile.id ? nextProfile : p))
+        : [...current.profiles, nextProfile]
+      return { ...current, profiles }
+    })
+    await refreshSecretsMeta(
+      (useAppStore.getState().settings?.thirdPartyRelays?.profiles ?? []).map((p) => p.id)
+    )
     toast.success(`已保存中转站「${nextProfile.name}」`)
   }
 
   const handleDeleteRelay = async (profile: RelayProfile): Promise<void> => {
     await window.api.thirdPartyRelays.setSecret(profile.id, null)
-    const nextConfig = removeRelayProfileFromConfig(config, profile.id)
-    await saveConfig(nextConfig)
+    await saveConfig((current) => removeRelayProfileFromConfig(current, profile.id))
     toast.success(`已删除中转站「${profile.name}」`)
   }
 
@@ -137,18 +156,20 @@ export function ThirdPartyRelaysSection({
     agentId: string,
     patch: Partial<AgentRelayBinding>
   ): Promise<void> => {
-    const current: AgentRelayBinding = config.bindings[agentId] ?? {
-      agentId,
-      enabled: false,
-      profileId: null,
-      envOverrides: {},
-      argsOverride: []
-    }
-    await saveConfig({
-      ...config,
-      bindings: {
-        ...config.bindings,
-        [agentId]: { ...current, ...patch }
+    await saveConfig((latest) => {
+      const current: AgentRelayBinding = latest.bindings[agentId] ?? {
+        agentId,
+        enabled: false,
+        profileId: null,
+        envOverrides: {},
+        argsOverride: []
+      }
+      return {
+        ...latest,
+        bindings: {
+          ...latest.bindings,
+          [agentId]: { ...current, ...patch }
+        }
       }
     })
   }
@@ -183,11 +204,11 @@ export function ThirdPartyRelaysSection({
         description={
           config.masterEnabled
             ? `已启用 ${activeAgentCount} 个代理中转，${config.overrides.filter((o) => o.enabled).length} 条工作区/项目覆盖`
-            : '总开关已暂停：所有代理均直连官方端点'
+            : '内置中转已暂停，沿用代理原配置，其他插件仍可能生效'
         }
         checked={config.masterEnabled}
         onChange={() => {
-          void saveConfig({ ...config, masterEnabled: !config.masterEnabled })
+          void saveConfig((current) => ({ ...current, masterEnabled: !current.masterEnabled }))
         }}
       />
 
@@ -196,10 +217,10 @@ export function ThirdPartyRelaysSection({
         description="开启后在单聊输入框上方实时展示当前模型、输出速度、上下文与缓存，并在每条回复底部保留快照（群聊仅在消息底部展示）。"
         checked={config.showChatLiveMetrics !== false}
         onChange={() => {
-          void saveConfig({
-            ...config,
-            showChatLiveMetrics: config.showChatLiveMetrics === false
-          })
+          void saveConfig((current) => ({
+            ...current,
+            showChatLiveMetrics: current.showChatLiveMetrics === false
+          }))
         }}
       />
 
@@ -218,10 +239,10 @@ export function ThirdPartyRelaysSection({
               onUpdateBinding={updateBinding}
               onSaveConfig={saveConfig}
               onAddCustomAgent={async (nextId) => {
-                const customAgents = config.customAgents.includes(nextId)
-                  ? config.customAgents
-                  : [...config.customAgents, nextId]
-                await saveConfig({ ...config, customAgents })
+                await saveConfig((current) => ({
+                  ...current,
+                  customAgents: [...new Set([...current.customAgents, nextId])]
+                }))
               }}
             />
           </TabsContent>
@@ -331,11 +352,26 @@ export function ThirdPartyRelaysSection({
         repos={repoItems}
         workspaces={workspaceItems}
         onSave={async (record) => {
-          const exists = config.overrides.some((o) => o.id === record.id)
-          const overrides = exists
-            ? config.overrides.map((o) => (o.id === record.id ? record : o))
-            : [...config.overrides, record]
-          await saveConfig({ ...config, overrides })
+          await saveConfig((current) => {
+            if (
+              record.enabled &&
+              current.overrides.some(
+                (o) =>
+                  o.id !== record.id &&
+                  o.enabled &&
+                  o.scopeType === record.scopeType &&
+                  o.scopeId === record.scopeId &&
+                  o.agentId === record.agentId
+              )
+            ) {
+              throw new Error('该作用域和代理已有启用规则，请编辑或停用原规则')
+            }
+            const exists = current.overrides.some((o) => o.id === record.id)
+            const overrides = exists
+              ? current.overrides.map((o) => (o.id === record.id ? record : o))
+              : [...current.overrides, record]
+            return { ...current, overrides }
+          })
         }}
       />
     </SettingsGroup>

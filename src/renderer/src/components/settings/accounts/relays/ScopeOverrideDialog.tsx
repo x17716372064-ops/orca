@@ -90,21 +90,30 @@ export function ScopeOverrideDialog({
     const id =
       editingOverride?.id ??
       `ovr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
-    await onSave({
-      id,
-      scopeType,
-      scopeId: targetId,
-      scopeLabel: label,
-      agentId,
-      mode,
-      profileId: mode === 'direct' ? null : profileId,
-      modelOverride: modelOverride.trim() || undefined,
-      envOverrides: parseRelayEnvText(extraEnv),
-      argsOverride: editingOverride?.argsOverride ?? [],
-      enabled,
-      updatedAt: Date.now()
-    })
-    onOpenChange(false)
+    try {
+      await onSave({
+        ...editingOverride,
+        profileIds:
+          mode === 'direct' || editingOverride?.profileId !== profileId
+            ? undefined
+            : editingOverride?.profileIds,
+        id,
+        scopeType,
+        scopeId: targetId,
+        scopeLabel: label,
+        agentId,
+        mode,
+        profileId: mode === 'direct' ? null : profileId,
+        modelOverride: modelOverride.trim() || undefined,
+        envOverrides: parseRelayEnvText(extraEnv),
+        argsOverride: editingOverride?.argsOverride ?? [],
+        enabled,
+        updatedAt: Date.now()
+      })
+      onOpenChange(false)
+    } catch {
+      // The queue reports the error. Keep the draft open.
+    }
   }
 
   return (
@@ -179,7 +188,7 @@ export function ScopeOverrideDialog({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="relay">使用指定中转站</SelectItem>
-                <SelectItem value="direct">强制直连官方</SelectItem>
+                <SelectItem value="direct">沿用代理原配置（跳过内置中转）</SelectItem>
               </SelectContent>
             </Select>
           </div>

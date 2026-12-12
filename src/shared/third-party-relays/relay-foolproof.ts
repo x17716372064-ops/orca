@@ -77,7 +77,7 @@ export function getRelayFoolproofWarnings(args: {
   if (args.mode === 'direct') {
     warnings.push({
       level: 'info',
-      message: '已锁定仅直连官方，将忽略全局第三方中转配置。'
+      message: '已跳过内置中转，是否直连官方取决于代理原配置和其他插件。'
     })
     return warnings
   }

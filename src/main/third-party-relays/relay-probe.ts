@@ -156,26 +156,29 @@ export async function probeRelayModels(
     let json: unknown = null
     try {
       json = await response.json()
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && /Abort|Timeout/.test(error.name)) {
+        throw error
+      }
       return {
-        ok: true,
-        latencyMs,
+        ok: false,
+        latencyMs: Date.now() - startedAt,
         status: response.status,
         models: [],
-        message: `连接成功 (${latencyMs}ms)，但响应不是标准 JSON 模型列表`
+        message: `HTTP ${response.status}，响应不是 JSON 模型列表`
       }
     }
 
     const models = extractRelayModelIds(json)
     return {
-      ok: true,
-      latencyMs,
+      ok: models.length > 0,
+      latencyMs: Date.now() - startedAt,
       status: response.status,
       models,
       message:
         models.length > 0
-          ? `连接成功 (${latencyMs}ms)，获取到 ${models.length} 个模型`
-          : `连接成功 (${latencyMs}ms)，但未解析到模型列表`
+          ? `模型接口可用，获取到 ${models.length} 个模型`
+          : `HTTP ${response.status}，未解析到可用模型`
     }
   } catch (error) {
     const latencyMs = Date.now() - startedAt

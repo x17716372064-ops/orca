@@ -39,7 +39,9 @@ export function RelayAgentBindingsTab({
   agentIds: readonly string[]
   onUpdateBinding: (agentId: string, patch: Partial<AgentRelayBinding>) => Promise<void>
   onAddCustomAgent: (agentId: string) => Promise<void>
-  onSaveConfig?: (nextConfig: ThirdPartyRelayConfig) => Promise<void>
+  onSaveConfig?: (
+    change: (current: ThirdPartyRelayConfig) => ThirdPartyRelayConfig | null
+  ) => Promise<void>
 }): React.JSX.Element {
   const [customAgentInput, setCustomAgentInput] = useState('')
   const [expandedAgentId, setExpandedAgentId] = useState<string | null>(null)
@@ -97,7 +99,7 @@ export function RelayAgentBindingsTab({
                     ))
                 ) : (
                   <Badge variant="outline" className="text-[10px] text-muted-foreground">
-                    直连官方
+                    未启用全局绑定
                   </Badge>
                 )}
               </div>
