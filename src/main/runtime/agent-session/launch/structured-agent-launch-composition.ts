@@ -27,6 +27,8 @@ import {
 } from '../environment/structured-session-child-env'
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
 import { ensureRelayGatewayPort } from '../../../third-party-relays/relay-gateway-server'
+import { preloadRelaySecretsCache } from '../../../third-party-relays/relay-secret-store'
+import { preloadSessionUsageAttributions } from '../../../third-party-relays/relay-session-attribution'
 import { getSessionAttributedRawModel } from '../../../third-party-relays/relay-usage-store'
 
 /** Where a launch's shared inputs come from. */
@@ -275,6 +277,8 @@ export function composeStructuredLaunch<L>(
   part: StructuredAgentLaunchPartResolver<L>
 ): StructuredAgentLaunchResolver<L> {
   return async ({ identity, spawnToken, permissionMode }) => {
+    await preloadRelaySecretsCache()
+    await preloadSessionUsageAttributions()
     await ensureRelayGatewayPort()
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
       await composedPart(definition, sources, part, identity, permissionMode, spawnToken)

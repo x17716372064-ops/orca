@@ -81,8 +81,8 @@ export class CodexPromptRegistry {
   private abandonedCommands: CodexAbandonedCommand[] = []
 
   /** Bind the app-server's relay fence before any buffered server request registers. */
-  useRelayFence(relayId: string): void {
-    this.registryId = codexMcpElicitationRelayFence(relayId)
+  useRelayFence(relayId: string | undefined): void {
+    this.registryId = relayId ? codexMcpElicitationRelayFence(relayId) : this.registryId
   }
 
   get sizes(): { prompts: number; journalBindings: number } {

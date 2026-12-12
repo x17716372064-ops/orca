@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -20,26 +20,74 @@ export type SessionUsageAttribution = {
 
 const sessionAttribution = new Map<string, SessionUsageAttribution>()
 let customAttrPath: string | null = null
+let persistenceQueue = Promise.resolve()
+let preloadPromise: Promise<void> | null = null
 
 export function setAttributionStoragePathForTest(path: string | null): void {
   customAttrPath = path
   sessionAttribution.clear()
+  preloadPromise = null
 }
 
 function resolveAttributionFilePath(): string {
   return customAttrPath ?? join(homedir(), '.orca', 'session-relay-attribution.json')
 }
 
-function readPersistedAttributions(): Record<string, SessionUsageAttribution> {
-  const filePath = resolveAttributionFilePath()
-  if (!existsSync(filePath)) {
-    return {}
-  }
+function isSessionUsageAttribution(value: unknown): value is SessionUsageAttribution {
+  return Boolean(
+    value &&
+    typeof value === 'object' &&
+    'agent' in value &&
+    typeof value.agent === 'string' &&
+    'model' in value &&
+    typeof value.model === 'string'
+  )
+}
+
+async function readPersistedAttributions(
+  filePath = resolveAttributionFilePath()
+): Promise<Record<string, SessionUsageAttribution>> {
   try {
-    return JSON.parse(readFileSync(filePath, 'utf8')) as Record<string, SessionUsageAttribution>
+    const value: unknown = JSON.parse(await readFile(filePath, 'utf8'))
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return {}
+    }
+    const result: Record<string, SessionUsageAttribution> = {}
+    for (const [key, item] of Object.entries(value)) {
+      if (isSessionUsageAttribution(item)) {
+        result[key] = item
+      }
+    }
+    return result
   } catch {
     return {}
   }
+}
+
+export function preloadSessionUsageAttributions(): Promise<void> {
+  return (preloadPromise ??= readPersistedAttributions().then((stored) => {
+    for (const [sessionId, attribution] of Object.entries(stored)) {
+      if (!sessionAttribution.has(sessionId)) {
+        sessionAttribution.set(sessionId, attribution)
+      }
+    }
+  }))
+}
+
+function persistAttribution(sessionId: string, info: SessionUsageAttribution): void {
+  const filePath = resolveAttributionFilePath()
+  persistenceQueue = persistenceQueue
+    .then(async () => {
+      const all = await readPersistedAttributions(filePath)
+      all[sessionId] = info
+      const keys = Object.keys(all)
+      for (const oldKey of keys.slice(0, Math.max(0, keys.length - 200))) {
+        delete all[oldKey]
+      }
+      await mkdir(dirname(filePath), { recursive: true })
+      await writeFile(filePath, JSON.stringify(all), 'utf8')
+    })
+    .catch(() => undefined)
 }
 
 export function registerSessionUsageAttribution(
@@ -47,21 +95,7 @@ export function registerSessionUsageAttribution(
   info: SessionUsageAttribution
 ): void {
   sessionAttribution.set(sessionId, info)
-  try {
-    const filePath = resolveAttributionFilePath()
-    mkdirSync(dirname(filePath), { recursive: true })
-    const all = readPersistedAttributions()
-    all[sessionId] = info
-    const keys = Object.keys(all)
-    if (keys.length > 200) {
-      for (const oldKey of keys.slice(0, -200)) {
-        delete all[oldKey]
-      }
-    }
-    writeFileSync(filePath, JSON.stringify(all), 'utf8')
-  } catch {
-    // Non-fatal.
-  }
+  persistAttribution(sessionId, info)
 }
 
 function isThirdPartyRelayConfig(value: unknown): value is ThirdPartyRelayConfig {
@@ -129,11 +163,7 @@ export function resolveSessionAttribution(sessionId: string): SessionUsageAttrib
   if (cached) {
     return cached
   }
-  const persisted = readPersistedAttributions()[sessionId]
-  if (persisted) {
-    sessionAttribution.set(sessionId, persisted)
-  }
-  return persisted
+  return undefined
 }
 
 export function getSessionAttributedRawModel(sessionId: string): string | undefined {

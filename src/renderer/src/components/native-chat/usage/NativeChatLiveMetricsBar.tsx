@@ -59,17 +59,17 @@ function LiveMetricInlineLine({
           )}
         >
           {isStreaming ? (
-            <span className="inline-block size-1.5 shrink-0 animate-pulse rounded-full bg-emerald-500" />
+            <span className="inline-block size-1.5 shrink-0 animate-pulse rounded-full bg-status-success" />
           ) : null}
           {segments.sourceTag ? (
             <span
               className={cn(
                 'shrink-0 rounded px-1 py-0.5 text-3xs font-medium leading-none',
                 segments.sourceTag.startsWith('⚡')
-                  ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                  ? 'bg-status-warning-background text-status-warning-text '
                   : segments.sourceTag === '官方'
-                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                    : 'bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                    ? 'bg-status-success-background text-status-success '
+                    : 'bg-activity-bell-dot/10 text-activity-bell-dot '
               )}
             >
               {segments.sourceTag}

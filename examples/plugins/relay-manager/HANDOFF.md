@@ -21,8 +21,22 @@
 
 在插件目录执行 `npm run sync:orca` 生成 SDK 类型并运行清单、面板检查和测试，再执行 `npx -p typescript@5.9.3 tsc --noEmit`。本轮插件共 4 个测试文件、18 项测试，含 `src/regression.test.ts` 中的 12 项回归。面板检查覆盖 `src/panel.check.ts` 的两个场景。
 
-在主仓库执行 `pnpm test src/shared/third-party-relays src/main/third-party-relays src/renderer/src/components/settings/accounts/relays --maxWorkers=2`，本轮 7 个文件共 28 项通过。`pnpm typecheck` 的 5 个子项目通过。提交前执行 `pnpm check:changed`。
+## Antigravity 与中转
 
-`pnpm check:changed` 以 `origin/main` 为基线，首次 59 项中 47 项通过，12 项失败，单元测试和类型检查通过。修正后单独复查，工作区读取和测试文件登记通过。以本轮起点 `ce6c0d7b9341` 为基线，37 个代码文件的质量检查无新增发现。React 编译器复查仍报告 `RelayUsagePane.tsx` 和 `StatusBarRelayUsageChip.tsx`。分支还需处理文件长度、设计规范、本地化、测试时间依赖、主进程阻塞调用、定时器和模块命名。未重新运行完整 59 项，不能视为分支全部通过。
+- Orca 的第三方中转可供 Antigravity CLI (`agy`) 固定使用。先在 `~/.gemini/antigravity-cli/settings.json` 选择 `modelProvider: "gemini"`，Orca 会在 CLI 进程环境中设置 `GOOGLE_GEMINI_BASE_URL` 和 `GEMINI_API_KEY`。
+- Antigravity 桌面端可配置 Google Cloud Gemini Enterprise Gateway。该路径由组织侧配置 `AGY_LLM_GATEWAY_*` 或 `admin_settings.json`，使用企业网关协议和凭据，和个人配置 Gemini API 中转 URL 不同。Orca 当前 relay profile 注入支持的是 CLI 路径。
+- Antigravity CLI 目前为固定中转模式，没有官方额度自动切换兜底。未使用真实凭据对生产中转发起推理验证。
+
+## 回归与部署
+
+主仓库的最终状态、59 项 `pnpm check:changed -- --force` 结果、单元测试、5 个 typecheck 子项目、提交号和 GitHub 推送状态需以本次最终记录为准。全量检查必须在所有源代码和文档改动完成后运行，并确认工作区干净及远端分支提交号一致。
+
+插件目录的独立回归已执行 `pnpm run sync:orca`，清单和面板检查通过，4 个测试文件共 18 项通过。主仓库改动使用模拟宿主和模拟网络响应。未使用真实 API Key 发起推理，未验证生产链路、重装客户端或切换正在运行的插件。模型列表解析成功仅表明模型接口可用。上线前记录原开发目录和版本，单独备份自定义参数，在隔离工作区核对实际请求去向。需要回退时从原版本目录重新加载，并核查配置和专用密钥。
+
+## 本轮交付状态 · 2026-12-12
+
+- `pnpm check:changed -- --force` 以 `origin/main` (`60e4a987a1`) 为基线，139 个变更文件，59 项全部通过，总计 342.6 秒。其中单元测试检查通过（281.6 秒），5 个 TypeScript 子项目类型检查、本地化目录和提取检查、导入边界检查均通过。
+- 完整修复了分支检查暴露的问题，包括 Oxlint 文件行数、断言安全、重复导入、弹窗状态同步、响应式翻译调用、本地化目录漂移和阻塞辅助基线。没有放宽检查阈值。
+- 本次修复和交接文档同步至 `origin/feat/third-party-relay`。
 
 测试使用模拟宿主和模拟网络响应。未使用真实 API Key 发起推理，未验证生产链路、重装客户端或切换正在运行的插件。模型列表解析成功仅表明模型接口可用。上线前记录原开发目录和版本，单独备份自定义参数，在隔离工作区核对实际请求去向。需要回退时从原版本目录重新加载，并核查配置和专用密钥。

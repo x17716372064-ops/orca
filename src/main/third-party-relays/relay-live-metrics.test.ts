@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { recordGatewayLiveHint } from './relay-live-metrics'
 import {
   clearRelayUsageStats,
@@ -16,18 +16,22 @@ describe('relay live metrics', () => {
   let usageFile: string
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-01-02T00:00:02.000Z'))
     tempDir = mkdtempSync(join(tmpdir(), 'orca-live-metrics-'))
     usageFile = join(tempDir, 'usage.jsonl')
     setRelayUsageStoragePathForTest(usageFile)
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    await clearRelayUsageStats()
     setRelayUsageStoragePathForTest(null)
     rmSync(tempDir, { recursive: true, force: true })
+    vi.useRealTimers()
   })
 
-  it('tracks streaming running turn and freezes completed turn with gateway ttft hint', () => {
-    const startedAt = Date.now() - 2000
+  it('tracks streaming running turn and freezes completed turn with gateway ttft hint', async () => {
+    const startedAt = 1_767_312_001_000
     recordGatewayLiveHint({
       sessionId: 'sess-1',
       ttftMs: 320,
@@ -59,7 +63,7 @@ describe('relay live metrics', () => {
       }
     })
 
-    const streaming = getSessionLiveMetrics('sess-1')
+    const streaming = await getSessionLiveMetrics('sess-1')
     expect(streaming.latest?.status).toBe('streaming')
     expect(streaming.latest?.outputTokens).toBe(120)
     expect(streaming.latest?.outputTps).toBeGreaterThan(0)
@@ -89,14 +93,14 @@ describe('relay live metrics', () => {
       }
     })
 
-    const completed = getTurnLiveMetric('turn-1')
+    const completed = await getTurnLiveMetric('turn-1')
     expect(completed?.status).toBe('completed')
     expect(completed?.outputTps).toBe(100)
     expect(completed?.contextUsedTokens).toBe(4000)
     expect(completed?.contextWindowTokens).toBe(200_000)
     expect(completed?.ttftMs).toBe(320)
 
-    clearRelayUsageStats()
-    expect(getTurnLiveMetric('turn-1')).toBeNull()
+    await clearRelayUsageStats()
+    expect(await getTurnLiveMetric('turn-1')).toBeNull()
   })
 })

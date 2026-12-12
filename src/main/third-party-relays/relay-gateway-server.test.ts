@@ -1,6 +1,5 @@
 import http from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ensureRelayGatewayPort,
   registerGatewayRoute,
@@ -12,6 +11,22 @@ import {
   setOfficialUpstreamOverridesForTest
 } from './relay-gateway-failover'
 import type { RelayProfile } from '../../shared/third-party-relays/relay-types'
+
+function addressPort(server: http.Server): number {
+  const address = server.address()
+  if (!address || typeof address === 'string') {
+    throw new Error('Mock upstream did not bind a TCP port')
+  }
+  return address.port
+}
+
+function firstHeaderValue(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
 
 function startMockUpstream(): Promise<{
   url: string
@@ -28,15 +43,15 @@ function startMockUpstream(): Promise<{
           path: req.url ?? '/',
           body: Buffer.concat(chunks).toString('utf8'),
           auth:
-            (req.headers.authorization as string | undefined) ??
-            (req.headers['x-api-key'] as string | undefined)
+            firstHeaderValue(req.headers.authorization) ??
+            firstHeaderValue(req.headers['x-api-key'])
         })
         res.writeHead(200, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ ok: true, upstream: req.url }))
       })
     })
     srv.listen(0, '127.0.0.1', () => {
-      const port = (srv.address() as AddressInfo).port
+      const port = addressPort(srv)
       resolve({
         url: `http://127.0.0.1:${port}`,
         requests,
@@ -49,6 +64,7 @@ function startMockUpstream(): Promise<{
 describe('relay gateway server', () => {
   afterEach(() => {
     stopRelayGatewayForTest()
+    vi.useRealTimers()
   })
 
   it('routes requests dynamically across multiple relay profiles by encoded model or session route', async () => {
@@ -124,6 +140,8 @@ describe('relay gateway server', () => {
   })
 
   it('auto-fallbacks on official 429, preserves regular 400 errors, and recovers with thinking strip', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-01-02T00:00:00.000Z'))
     const officialRequests: { headers: http.IncomingHttpHeaders; body: string }[] = []
     let officialMode: '429' | '400-regular' | '400-sig-then-ok' | 'sse-limit' = '429'
 
@@ -152,8 +170,8 @@ describe('relay gateway server', () => {
               )
               return
             }
-            const parsed = JSON.parse(body) as { thinking?: unknown }
-            if (parsed.thinking) {
+            const parsed: unknown = JSON.parse(body)
+            if (isRecord(parsed) && parsed.thinking) {
               res.writeHead(400, { 'content-type': 'application/json' })
               res.end(
                 JSON.stringify({ error: { message: 'Invalid `signature` in `thinking` block' } })
@@ -165,7 +183,7 @@ describe('relay gateway server', () => {
           })
         })
         srv.listen(0, '127.0.0.1', () => {
-          const p = (srv.address() as AddressInfo).port
+          const p = addressPort(srv)
           resolve({
             url: `http://127.0.0.1:${p}`,
             close: () => new Promise<void>((r) => srv.close(() => r()))
@@ -243,7 +261,7 @@ describe('relay gateway server', () => {
       expect(relayUp.requests).toHaveLength(2)
 
       // 4. After cooldown expires, probes official and strips thinking signature 400 automatically
-      await new Promise((r) => setTimeout(r, 1100))
+      vi.setSystemTime(new Date('2026-01-02T00:00:01.100Z'))
       officialMode = '400-sig-then-ok'
       const recoverRes = await fetch(`http://127.0.0.1:${port}/r/sess-failover/v1/messages`, {
         method: 'POST',
@@ -290,10 +308,13 @@ describe('relay gateway server', () => {
         const chunks: Buffer[] = []
         req.on('data', (c: Buffer) => chunks.push(c))
         req.on('end', () => {
-          const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<
-            string,
-            unknown
-          >
+          const parsedValue: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+          if (!isRecord(parsedValue)) {
+            res.writeHead(400)
+            res.end()
+            return
+          }
+          const parsed = parsedValue
           seenBodies.push(parsed)
           if (parsed.speed === 'fast') {
             res.writeHead(400, { 'content-type': 'application/json' })
@@ -306,7 +327,7 @@ describe('relay gateway server', () => {
       })
       server.listen(0, '127.0.0.1', () => {
         resolve({
-          url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+          url: `http://127.0.0.1:${addressPort(server)}`,
           close: () => new Promise<void>((r) => server.close(() => r()))
         })
       })

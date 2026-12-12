@@ -3,7 +3,12 @@ import type { RelayProbeInput } from '../../shared/third-party-relays/relay-type
 import type { RelayUsageFilter } from '../../shared/third-party-relays/relay-usage-types'
 import { isTrustedUIRenderer } from '../ipc/ui'
 import { probeRelayModels, testRelayConnection } from './relay-probe'
-import { getRelaySecret, getRelaySecretsMeta, setRelaySecret } from './relay-secret-store'
+import {
+  getRelaySecret,
+  getRelaySecretsMeta,
+  getThirdPartyRelayStore,
+  setRelaySecret
+} from './relay-secret-store'
 import {
   clearRelayUsageStats,
   getRelayUsageSummary,
@@ -19,7 +24,6 @@ import {
   type GatewayProtocol
 } from './relay-gateway-failover'
 import { listActiveSessionRelayFailovers } from './relay-session-failover'
-import { getThirdPartyRelayStore } from './relay-secret-store'
 
 async function resolveProbeApiKey(input: RelayProbeInput): Promise<string | null> {
   if (input.apiKey && input.apiKey.trim()) {
@@ -115,7 +119,7 @@ export function registerThirdPartyRelayHandlers(): void {
     if (!isTrustedUIRenderer(event.sender)) {
       return { ok: false }
     }
-    clearRelayUsageStats()
+    await clearRelayUsageStats()
     return { ok: true }
   })
 

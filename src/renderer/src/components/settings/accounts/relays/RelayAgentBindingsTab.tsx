@@ -25,6 +25,7 @@ import type {
   AgentRelayBinding,
   ThirdPartyRelayConfig
 } from '../../../../../../shared/third-party-relays/relay-types'
+import { useTranslate } from '@/i18n/use-translate'
 
 const NONE_VALUE = '__none__'
 
@@ -43,6 +44,7 @@ export function RelayAgentBindingsTab({
     change: (current: ThirdPartyRelayConfig) => ThirdPartyRelayConfig | null
   ) => Promise<void>
 }): React.JSX.Element {
+  const t = useTranslate()
   const [customAgentInput, setCustomAgentInput] = useState('')
   const [expandedAgentId, setExpandedAgentId] = useState<string | null>(null)
   const [agentEnvDrafts, setAgentEnvDrafts] = useState<Record<string, string>>({})
@@ -51,7 +53,10 @@ export function RelayAgentBindingsTab({
     <div className="mt-4 space-y-3">
       {config.profiles.length === 0 ? (
         <div className="rounded-md border border-dashed px-4 py-3 text-xs text-muted-foreground">
-          暂无中转站配置。请先点击右上角「添加中转站」或切换到「中转站管理」添加一个站点，再为各个代理绑定。
+          {t(
+            'auto.components.settings.accounts.relays.RelayAgentBindingsTab.bbd1c1d38c',
+            '暂无中转站配置。请先点击右上角「添加中转站」或切换到「中转站管理」添加一个站点，再为各个代理绑定。'
+          )}
         </div>
       ) : null}
 
@@ -81,25 +86,34 @@ export function RelayAgentBindingsTab({
                 {binding.enabled &&
                 binding.autoFallbackToRelay &&
                 isRelayAutoFallbackSupported(agentId) ? (
-                  <Badge variant="default" className="text-[10px]">
-                    官方优先兜底
+                  <Badge variant="default">
+                    {t(
+                      'auto.components.settings.accounts.relays.RelayAgentBindingsTab.8738e0fe32',
+                      '官方优先兜底'
+                    )}
                   </Badge>
                 ) : binding.enabled && binding.coexistWithOfficial ? (
-                  <Badge variant="secondary" className="text-[10px]">
-                    共存模式
+                  <Badge variant="secondary">
+                    {t(
+                      'auto.components.settings.accounts.relays.RelayAgentBindingsTab.c47565b88e',
+                      '共存模式'
+                    )}
                   </Badge>
                 ) : null}
                 {binding.enabled && selectedProfiles.some((p) => p.enabled) ? (
                   selectedProfiles
                     .filter((p) => p.enabled)
                     .map((p) => (
-                      <Badge key={p.id} variant="secondary" className="text-[10px]">
+                      <Badge key={p.id} variant="secondary">
                         {p.name}
                       </Badge>
                     ))
                 ) : (
-                  <Badge variant="outline" className="text-[10px] text-muted-foreground">
-                    未启用全局绑定
+                  <Badge variant="outline">
+                    {t(
+                      'auto.components.settings.accounts.relays.RelayAgentBindingsTab.f5f4694494',
+                      '未启用全局绑定'
+                    )}
                   </Badge>
                 )}
               </div>
@@ -170,14 +184,26 @@ export function RelayAgentBindingsTab({
                       })
                     }}
                   >
-                    <SelectTrigger className="h-8 text-xs">
-                      <SelectValue placeholder="从缓存模型快捷选择..." />
+                    <SelectTrigger className="h-8">
+                      <SelectValue
+                        placeholder={t(
+                          'auto.components.settings.accounts.relays.RelayAgentBindingsTab.64e3e9387d',
+                          '从缓存模型快捷选择...'
+                        )}
+                      />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE_VALUE}>
                         {boundProfile?.defaultModel
-                          ? `跟随默认 (${boundProfile.defaultModel})`
-                          : '使用默认模型'}
+                          ? t(
+                              'auto.components.settings.accounts.relays.RelayAgentBindingsTab.b4014f7388',
+                              '跟随默认 ({{value0}})',
+                              { value0: boundProfile.defaultModel }
+                            )
+                          : t(
+                              'auto.components.settings.accounts.relays.RelayAgentBindingsTab.5147b10c28',
+                              '使用默认模型'
+                            )}
                       </SelectItem>
                       {allCachedModels.map((m) => (
                         <SelectItem key={m} value={m}>
@@ -187,9 +213,12 @@ export function RelayAgentBindingsTab({
                     </SelectContent>
                   </Select>
                   <Input
-                    className="h-8 text-xs"
+                    className="h-8"
                     value={binding.modelOverride ?? ''}
-                    placeholder="或手动输入默认模型 ID..."
+                    placeholder={t(
+                      'auto.components.settings.accounts.relays.RelayAgentBindingsTab.3e84c28f07',
+                      '或手动输入默认模型 ID...'
+                    )}
                     onChange={(e) => {
                       void onUpdateBinding(agentId, {
                         modelOverride: e.target.value.trim() || undefined
@@ -199,9 +228,15 @@ export function RelayAgentBindingsTab({
                 </div>
               ) : (
                 <Input
-                  className="h-8 text-xs"
+                  className="h-8"
                   value={binding.modelOverride ?? ''}
-                  placeholder={boundProfile?.defaultModel || '默认模型覆盖（可选）'}
+                  placeholder={
+                    boundProfile?.defaultModel ||
+                    t(
+                      'auto.components.settings.accounts.relays.RelayAgentBindingsTab.c79202f979',
+                      '默认模型覆盖（可选）'
+                    )
+                  }
                   onChange={(e) => {
                     void onUpdateBinding(agentId, {
                       modelOverride: e.target.value.trim() || undefined
@@ -210,17 +245,28 @@ export function RelayAgentBindingsTab({
                 />
               )}
               {binding.coexistWithOfficial && selectedIds.length === 0 ? (
-                <p className="text-[11px] text-amber-500">
-                  已开启共存模式，请至少勾选上方一个中转站，否则模型列表中不会出现中转模型。
+                <p className="text-[11px] text-status-warning">
+                  {t(
+                    'auto.components.settings.accounts.relays.RelayAgentBindingsTab.1bb42c94cf',
+                    '已开启共存模式，请至少勾选上方一个中转站，否则模型列表中不会出现中转模型。'
+                  )}
                 </p>
               ) : null}
             </div>
 
-            {!isThirdPartyRelaySupported(agentId) ? (
-              <p className="rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
-                Antigravity 使用 Google
-                专有官方通道，暂不支持第三方中转或自动切中转；多账号切换请在上方开启「Switch
-                accounts automatically」。
+            {agentId === 'antigravity' ? (
+              <p className="rounded border border-status-warning-border bg-status-warning-background px-2.5 py-1.5 text-[11px] text-status-warning-text ">
+                {t(
+                  'thirdPartyRelays.antigravityCliRelaySettings',
+                  'Antigravity CLI 可接 Gemini 协议中转。在 ~/.gemini/antigravity-cli/settings.json 设置 modelProvider: gemini 后，ORCA 会注入 GOOGLE_GEMINI_BASE_URL 和 GEMINI_API_KEY。桌面端 Antigravity 2.15.0+ 官方支持 Enterprise Gateway，需组织管理员配置 AGY_LLM_GATEWAY_* 或 admin_settings.json。这是 Google Cloud Gemini Enterprise 路由，与通用 Gemini API Key 中转不同。ORCA 当前仅为 Antigravity CLI 注入固定中转，不支持官方额度自动兜底。'
+                )}
+              </p>
+            ) : !isThirdPartyRelaySupported(agentId) ? (
+              <p className="rounded border border-status-warning-border bg-status-warning-background px-2.5 py-1.5 text-[11px] text-status-warning-text ">
+                {t(
+                  'thirdPartyRelays.agentNotSupported',
+                  '当前代理的启动方式不支持第三方 API 中转。'
+                )}
               </p>
             ) : isRelayAutoFallbackSupported(agentId) ? (
               <RelayAgentFallbackControls
@@ -240,11 +286,19 @@ export function RelayAgentBindingsTab({
                       void onUpdateBinding(agentId, { coexistWithOfficial: checked })
                     }}
                   />
-                  <span>共存模式：仅选中转模型时走中转（官方模型直连官方）</span>
+                  <span>
+                    {t(
+                      'auto.components.settings.accounts.relays.RelayAgentBindingsTab.7c4262ee1c',
+                      '共存模式：仅选中转模型时走中转（官方模型直连官方）'
+                    )}
+                  </span>
                 </label>
               ) : (
                 <span className="text-[11px] text-muted-foreground">
-                  dsh 已原生支持官方模型与 orca-relay 中转模型同会话共存
+                  {t(
+                    'auto.components.settings.accounts.relays.RelayAgentBindingsTab.cbfdefd0aa',
+                    'dsh 已原生支持官方模型与 orca-relay 中转模型同会话共存'
+                  )}
                 </span>
               )}
               <button
@@ -252,13 +306,23 @@ export function RelayAgentBindingsTab({
                 className="shrink-0 text-xs text-muted-foreground hover:text-foreground"
                 onClick={() => setExpandedAgentId(isExpanded ? null : agentId)}
               >
-                {isExpanded ? '收起专属环境变量 ▲' : '配置专属环境变量 ▼'}
+                {isExpanded
+                  ? t(
+                      'auto.components.settings.accounts.relays.RelayAgentBindingsTab.c09aaf9504',
+                      '收起专属环境变量 ▲'
+                    )
+                  : t(
+                      'auto.components.settings.accounts.relays.RelayAgentBindingsTab.65119e957a',
+                      '配置专属环境变量 ▼'
+                    )}
               </button>
             </div>
             {agentId === 'codex' && binding.enabled ? (
               <p className="text-[11px] text-muted-foreground">
-                提示：Codex CLI 使用 /v1/responses 协议，请确认所选中转通道已开启 Responses API
-                兼容（如新版 NewAPI / OneAPI）。
+                {t(
+                  'auto.components.settings.accounts.relays.RelayAgentBindingsTab.50e090f83f',
+                  '提示：Codex CLI 使用 /v1/responses 协议，请确认所选中转通道已开启 Responses API 兼容（如新版 NewAPI / OneAPI）。'
+                )}
               </p>
             ) : null}
 
@@ -266,8 +330,11 @@ export function RelayAgentBindingsTab({
               <div className="space-y-2 border-t pt-2">
                 <Textarea
                   rows={2}
-                  className="text-xs font-mono"
-                  placeholder="每行 KEY=VALUE，例如 HTTP_TIMEOUT=60000"
+                  variant="code"
+                  placeholder={t(
+                    'auto.components.settings.accounts.relays.RelayAgentBindingsTab.251543ba2c',
+                    '每行 KEY=VALUE，例如 HTTP_TIMEOUT=60000'
+                  )}
                   value={envDraft}
                   onChange={(e) =>
                     setAgentEnvDrafts({ ...agentEnvDrafts, [agentId]: e.target.value })
@@ -279,10 +346,19 @@ export function RelayAgentBindingsTab({
                     variant="secondary"
                     onClick={() => {
                       void onUpdateBinding(agentId, { envOverrides: parseRelayEnvText(envDraft) })
-                      toast.success(`已保存 ${getRelayAgentLabel(agentId)} 专属环境变量`)
+                      toast.success(
+                        t(
+                          'auto.components.settings.accounts.relays.RelayAgentBindingsTab.2d48c64d10',
+                          '已保存 {{value0}} 专属环境变量',
+                          { value0: getRelayAgentLabel(agentId) }
+                        )
+                      )
                     }}
                   >
-                    保存环境变量
+                    {t(
+                      'auto.components.settings.accounts.relays.RelayAgentBindingsTab.67d72c7764',
+                      '保存环境变量'
+                    )}
                   </Button>
                 </div>
               </div>
@@ -293,9 +369,12 @@ export function RelayAgentBindingsTab({
 
       <div className="flex items-center gap-2 pt-1">
         <Input
-          className="h-8 text-xs"
+          className="h-8"
           value={customAgentInput}
-          placeholder="添加自定义代理 ID（如 cursor / qoder）"
+          placeholder={t(
+            'auto.components.settings.accounts.relays.RelayAgentBindingsTab.0bc34c12c9',
+            '添加自定义代理 ID（如 cursor / qoder）'
+          )}
           onChange={(e) => setCustomAgentInput(e.target.value)}
         />
         <Button
@@ -311,7 +390,10 @@ export function RelayAgentBindingsTab({
             setCustomAgentInput('')
           }}
         >
-          添加代理
+          {t(
+            'auto.components.settings.accounts.relays.RelayAgentBindingsTab.43957631e9',
+            '添加代理'
+          )}
         </Button>
       </div>
     </div>

@@ -1,7 +1,8 @@
 import http from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { gunzipSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { gunzip } from 'node:zlib'
 import { applyRelayRequestOptions } from '../../shared/third-party-relays/relay-failover'
+import { parseRelayJsonObject } from '../../shared/third-party-relays/relay-json'
 import {
   parseRelayModelId,
   resolveRelayConfigForLaunch
@@ -16,71 +17,28 @@ import {
   resolveLiveAutoFallbackPolicy,
   stripPlaceholderAuth
 } from './relay-gateway-failover'
+import { forwardOfficialWithFailover } from './relay-gateway-official-handler'
+import { clearGatewayRoutes, getGatewayRoute, patchGatewayRoute } from './relay-gateway-route-store'
 import {
-  forwardOfficialWithFailover,
-  type GatewayRouteState
-} from './relay-gateway-official-handler'
-import { getCachedRelaySecret, getThirdPartyRelayStore } from './relay-secret-store'
+  getCachedRelaySecret,
+  getThirdPartyRelayStore,
+  preloadRelaySecretsCache
+} from './relay-secret-store'
 import { recordGatewayLiveHint } from './relay-live-metrics'
 
-export const RELAY_GATEWAY_PLACEHOLDER_KEY = 'orca-relay-managed'
-export type GatewayRouteConfig = GatewayRouteState
+const gunzipAsync = promisify(gunzip)
 
-const routes = new Map<string, GatewayRouteConfig>()
-const sessionRouteIds = new Map<string, string>()
+export const RELAY_GATEWAY_PLACEHOLDER_KEY = 'orca-relay-managed'
+export type { GatewayRouteConfig } from './relay-gateway-route-store'
+export {
+  getGatewaySessionRoute,
+  registerGatewayRoute,
+  updateGatewaySessionRoute
+} from './relay-gateway-route-store'
 
 let server: http.Server | null = null
 let listeningPort: number | null = null
 let startingPromise: Promise<number> | null = null
-
-export function registerGatewayRoute(
-  routeId: string,
-  config: GatewayRouteConfig,
-  sessionId?: string
-): void {
-  routes.set(routeId, sessionId ? { ...config, sessionId } : config)
-  if (sessionId) {
-    sessionRouteIds.set(sessionId, routeId)
-  }
-}
-
-export function updateGatewaySessionRoute(
-  sessionId: string,
-  profileId: string | null,
-  modelId?: string | null
-): boolean {
-  const routeId = sessionRouteIds.get(sessionId) ?? sessionId
-  const existing = routes.get(routeId)
-  if (!existing) {
-    return false
-  }
-  const allProfiles = getThirdPartyRelayStore()?.getSettings().thirdPartyRelays?.profiles ?? []
-  const matched =
-    profileId &&
-    (existing.profiles.find((p) => p.id === profileId) ??
-      allProfiles.find((p) => p.id === profileId && p.enabled))
-  routes.set(routeId, {
-    ...existing,
-    activeProfileId: matched ? matched.id : null,
-    activeModelId: matched ? modelId?.trim() || null : null,
-    failoverActive: false,
-    failoverProfileId: null,
-    failoverModelId: null,
-    profiles:
-      matched && !existing.profiles.some((p) => p.id === matched.id)
-        ? [...existing.profiles, matched]
-        : existing.profiles
-  })
-  return true
-}
-
-export function getGatewaySessionRoute(sessionId: string): GatewayRouteConfig | undefined {
-  return routes.get(sessionRouteIds.get(sessionId) ?? sessionId)
-}
-
-export function getGatewayRoute(routeId: string): GatewayRouteConfig | undefined {
-  return routes.get(routeId)
-}
 
 async function handleGatewayRequest(
   req: http.IncomingMessage,
@@ -96,7 +54,7 @@ async function handleGatewayRequest(
 
   const routeId = decodeURIComponent(match[1])
   const upstreamPath = match[2] || '/'
-  const route = routes.get(routeId)
+  const route = getGatewayRoute(routeId)
   if (!route) {
     res.writeHead(404, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ error: 'Unknown relay session route' }))
@@ -116,15 +74,16 @@ async function handleGatewayRequest(
     try {
       const jsonText =
         contentEncoding === 'gzip'
-          ? gunzipSync(bodyToSend).toString('utf8')
+          ? (await gunzipAsync(bodyToSend)).toString('utf8')
           : bodyToSend.toString('utf8')
-      parsedBodyJson = JSON.parse(jsonText) as Record<string, unknown>
-      if (typeof parsedBodyJson.model === 'string') {
-        const encoded = parseRelayModelId(parsedBodyJson.model)
+      const parsed = parseRelayJsonObject(jsonText)
+      parsedBodyJson = parsed
+      if (parsed && typeof parsed.model === 'string') {
+        const encoded = parseRelayModelId(parsed.model)
         if (encoded) {
           targetProfileId = encoded.profileId
-          parsedBodyJson.model = encoded.modelId
-          bodyToSend = Buffer.from(JSON.stringify(parsedBodyJson), 'utf8')
+          parsed.model = encoded.modelId
+          bodyToSend = Buffer.from(JSON.stringify(parsed), 'utf8')
           reserialized = true
           explicitEncodedModel = true
         }
@@ -248,8 +207,7 @@ async function handleGatewayRequest(
       signal: controller.signal,
       res,
       updateRoute: (patch) => {
-        const latest = routes.get(routeId) ?? route
-        routes.set(routeId, { ...latest, ...patch })
+        patchGatewayRoute(routeId, patch)
       }
     })
   } catch (error) {
@@ -266,9 +224,10 @@ async function handleGatewayRequest(
   }
 }
 
-export function ensureRelayGatewayPort(): Promise<number> {
+export async function ensureRelayGatewayPort(): Promise<number> {
+  await preloadRelaySecretsCache()
   if (listeningPort !== null) {
-    return Promise.resolve(listeningPort)
+    return listeningPort
   }
   if (startingPromise) {
     return startingPromise
@@ -282,7 +241,8 @@ export function ensureRelayGatewayPort(): Promise<number> {
       reject(err)
     })
     srv.listen(0, '127.0.0.1', () => {
-      const addr = srv.address() as AddressInfo | null
+      const address = srv.address()
+      const addr = address && typeof address !== 'string' ? address : null
       if (!addr) {
         reject(new Error('Failed to bind relay gateway port'))
         return
@@ -300,8 +260,7 @@ export function getRelayGatewayPortSync(): number | null {
 }
 
 export function stopRelayGatewayForTest(): void {
-  routes.clear()
-  sessionRouteIds.clear()
+  clearGatewayRoutes()
   clearOfficialCooldownsForTest()
   if (server) {
     server.close()

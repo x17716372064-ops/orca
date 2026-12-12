@@ -1,5 +1,4 @@
 import { checkpointJournalRequestEvents } from './journal-writer-request-events'
-import type { JournalSqlMessage } from './journal-sql-message-commit'
 import type Database from '../../sqlite/sync-database'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalWriterCommand } from './journal-writer-command'
@@ -288,20 +287,4 @@ function canonicalItemId(
     )
     .get(target.sessionId, target.epoch, key)
   return alias ? String(alias.item_id) : key
-}
-
-export function journalSqlTextSteps(
-  steps: Extract<JournalWriterCommand['operation'], { kind: 'steps' }>['steps']
-): JournalSqlMessage[] | null {
-  if (steps.length === 0) {
-    return null
-  }
-  const messages: JournalSqlMessage[] = []
-  for (const step of steps) {
-    if (step.kind !== 'resolved-item' || step.resolution.kind !== 'text-snapshot') {
-      return null
-    }
-    messages.push({ ...step.resolution, options: step.options })
-  }
-  return messages
 }

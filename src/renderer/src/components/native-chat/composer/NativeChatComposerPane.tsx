@@ -1,7 +1,7 @@
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
-import { forwardRef, useCallback, useRef } from 'react'
+import { forwardRef, useRef } from 'react'
 import { useNativeChatComposerCaret } from './editor/use-native-chat-composer-caret'
 import { useNativeChatComposerInterrupt } from './submit/use-native-chat-composer-interrupt'
 import { useNativeChatContextUsageSummary } from '../usage/use-native-chat-context-usage-summary'
@@ -11,14 +11,17 @@ import { useNativeChatComposerRecall } from '../drafts/use-native-chat-composer-
 import { useNativeChatLaunchDraftAdoption } from '../drafts/use-native-chat-launch-draft-adoption'
 import { useNativeChatComposerMentions } from '../native-chat-composer-room'
 import { NativeChatComposerRoomProvider } from '../NativeChatComposerRoomProvider'
-import { NativeChatComposerDetails } from './controls/NativeChatComposerDetails'
-import { NativeChatComposerLiveMetricsBar } from '../usage/NativeChatLiveMetricsBar'
+import {
+  NativeChatComposerPaneFooter,
+  NativeChatComposerPaneMetrics
+} from './NativeChatComposerPaneSurfaces'
 import { NativeChatComposerField } from './editor/NativeChatComposerField'
-import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
 import { nativeChatComposerSendState } from './submit/native-chat-composer-send-state'
 import { useNativeChatSteerChordPreview } from './controls/use-native-chat-steer-chord-preview'
-import { useNativeChatComposerHandle } from './editor/use-native-chat-composer-handle'
-import { useNativeChatFileDrops } from '../attachments/intake/use-native-chat-file-drops'
+import {
+  useNativeChatComposerPaneAttachments,
+  useNativeChatComposerPanePasteHandler
+} from './use-native-chat-composer-pane-attachments'
 import { useNativeChatComposerKeyDown } from './editor/use-native-chat-composer-keydown'
 import { useNativeChatSendLifecycle } from '../session/terminal/send/use-native-chat-send-lifecycle'
 import { useNativeChatComposerSessionOptions } from './controls/use-native-chat-composer-session-options'
@@ -142,71 +145,41 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     })
     const { autocomplete } = mentions
 
-    const resolveTarget = useCallback(
-      () => (targetPtyId ? { ptyId: targetPtyId } : null),
-      [targetPtyId]
-    )
-
-    const attachments = useNativeChatComposerAttachments({
-      attachmentScopeKey: draftScopeKey,
-      allowWithoutTarget: Boolean(structuredTransport),
-      acceptsImages: structuredTransport?.acceptsImages !== false,
-      imageReferences: Boolean(structuredTransport),
-      caret,
-      disabled,
-      isComposing: imeEnterGesture.isComposing,
-      resolveTarget,
-      textareaRef,
-      setCaret,
-      setDraft,
-      setNotice
-    })
-    const { imageAttachments, attachResolvedPaths, clearImageAttachments } = attachments
-
-    const fileDrops = useNativeChatFileDrops({
+    const { resolveTarget, attachments, fileDrops } = useNativeChatComposerPaneAttachments({
       paneKey,
       draftScopeKey,
       targetPtyId,
       structuredTransport,
       terminalTabId,
-      structuredWorktreeId: structuredTransport?.worktreeId,
-      structuredSession: structuredTransport,
+      caret,
       disabled,
-      attachResolvedPaths,
-      pendingChips: attachments.pendingChips,
+      isComposing: imeEnterGesture.isComposing,
+      textareaRef,
+      setCaret,
+      setDraft,
       setNotice
     })
+    const { imageAttachments, clearImageAttachments } = attachments
 
     const localHandle = useRef<C.NativeChatComposerHandle>(null)
     const root = useRef<HTMLDivElement>(null)
-    const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
+    const handlePasteEvent = useNativeChatComposerPanePasteHandler({
+      localHandle,
       resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),
-      attachmentScopeKey: draftScopeKey,
+      draftScopeKey,
+      paneKey,
+      targetPtyId,
+      structuredTransport,
       textareaRef,
       isComposing: imeEnterGesture.isComposing,
       caret,
       setDraft,
       setCaret,
       setActiveSuggestion,
-      targetKey: JSON.stringify([
-        paneKey,
-        targetPtyId,
-        structuredTransport?.sessionId,
-        structuredTransport?.worktreeId,
-        structuredTransport?.runtimeEnvironmentId
-      ]),
       agent,
       disabled,
-      resolveAttachmentOwner: fileDrops.resolveAttachmentOwner,
-      attachCopiedFiles: fileDrops.attachExternalPaths,
-      captureCopiedFiles: fileDrops.captureCopiedFiles,
-      captureExternalPaths: fileDrops.captureExternalPaths,
-      beginPendingImageAttachment: attachments.beginPendingImageAttachment,
-      // Settles into the scope cache, which outlives a composer a prompt card unmounted.
-      resolvePendingImageAttachment: attachments.pendingChips.resolve,
-      revealPendingImageAttachment: attachments.revealPendingImageAttachment,
-      dropPendingImageAttachment: attachments.dropPendingImageAttachment,
-      pastedTextEditor: structuredTransport ? attachments.scopeEditor : null,
+      attachments,
+      fileDrops,
       setNotice
     })
 
@@ -414,7 +387,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             launchPrompt={launchPrompt}
             workspaceFooter={
               editSession || launchPrompt ? undefined : (
-                <NativeChatComposerDetails
+                <NativeChatComposerPaneFooter
                   terminalTabId={terminalTabId}
                   structuredTransport={structuredTransport}
                   isWorking={isWorking}
@@ -422,7 +395,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
               )
             }
             liveMetricsBar={
-              <NativeChatComposerLiveMetricsBar
+              <NativeChatComposerPaneMetrics
                 room={room}
                 editSession={editSession}
                 launchPrompt={launchPrompt}

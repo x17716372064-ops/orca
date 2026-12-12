@@ -1,11 +1,34 @@
 import type http from 'node:http'
 import { Readable } from 'node:stream'
-import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import {
   isQuotaExhaustedResponse,
   isUnsupportedRelayOptionError,
   stripRelayRequestOptions
 } from '../../shared/third-party-relays/relay-failover'
+
+function toNodeReadable(body: ReadableStream<Uint8Array>): Readable {
+  return Readable.from(
+    (async function* () {
+      const reader = body.getReader()
+      let completed = false
+      try {
+        while (true) {
+          const { value, done } = await reader.read()
+          if (done) {
+            completed = true
+            return
+          }
+          yield value
+        }
+      } finally {
+        if (!completed) {
+          await reader.cancel().catch(() => undefined)
+        }
+        reader.releaseLock()
+      }
+    })()
+  )
+}
 
 export function readRequestBody(req: http.IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -85,9 +108,7 @@ export function pipeWebResponse(
 ): void {
   res.writeHead(upstreamRes.status, filterUpstreamResponseHeaders(upstreamRes))
   if (upstreamRes.body) {
-    const nodeStream = Readable.fromWeb(
-      upstreamRes.body as unknown as WebReadableStream<Uint8Array>
-    )
+    const nodeStream = toNodeReadable(upstreamRes.body)
     if (onFirstByte) {
       let fired = false
       nodeStream.on('data', () => {

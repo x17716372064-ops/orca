@@ -1,4 +1,5 @@
 import type { RelayEffortLevel, RelayFastMode, RelayProfile, RelayProtocol } from './relay-types'
+import { isRecord } from './relay-json'
 
 const DEFAULT_BACKOFF_MS = [5 * 60_000, 15 * 60_000, 30 * 60_000] as const
 
@@ -20,8 +21,8 @@ function headerValue(
     return null
   }
   const target = name.toLowerCase()
-  if (typeof (headers as Headers).get === 'function') {
-    return (headers as Headers).get(target)
+  if ('get' in headers && typeof headers.get === 'function') {
+    return headers.get(target)
   }
   for (const [key, val] of Object.entries(headers)) {
     if (key.toLowerCase() !== target || val === undefined) {
@@ -69,22 +70,18 @@ export function stripThinkingBlocksForOfficialRetry(
     return next
   }
   next.messages = next.messages.map((msg) => {
-    if (!msg || typeof msg !== 'object') {
+    if (!isRecord(msg)) {
       return msg
     }
-    const record = msg as Record<string, unknown>
-    if (record.role !== 'assistant' || !Array.isArray(record.content)) {
+    if (msg.role !== 'assistant' || !Array.isArray(msg.content)) {
       return msg
     }
-    const filtered = record.content.filter((block) => {
-      if (!block || typeof block !== 'object') {
-        return true
-      }
-      const blockType = (block as { type?: unknown }).type
+    const filtered = msg.content.filter((block) => {
+      const blockType = isRecord(block) ? block.type : undefined
       return blockType !== 'thinking' && blockType !== 'redacted_thinking'
     })
     return {
-      ...record,
+      ...msg,
       content: filtered.length > 0 ? filtered : [{ type: 'text', text: '' }]
     }
   })
@@ -243,10 +240,7 @@ export function applyRelayRequestOptions(
   if (protocol === 'anthropic' || bare.endsWith('/messages')) {
     if (effort) {
       const anthropicEffort = effort === 'xhigh' ? 'high' : effort
-      const existingCfg =
-        next.output_config && typeof next.output_config === 'object'
-          ? (next.output_config as Record<string, unknown>)
-          : {}
+      const existingCfg = isRecord(next.output_config) ? next.output_config : {}
       next.output_config = { ...existingCfg, effort: anthropicEffort }
       modified = true
     }
@@ -263,10 +257,7 @@ export function applyRelayRequestOptions(
   if (bare.endsWith('/responses')) {
     if (effort) {
       const openaiEffort = effort === 'max' ? 'xhigh' : effort
-      const existingReasoning =
-        next.reasoning && typeof next.reasoning === 'object'
-          ? (next.reasoning as Record<string, unknown>)
-          : {}
+      const existingReasoning = isRecord(next.reasoning) ? next.reasoning : {}
       next.reasoning = { ...existingReasoning, effort: openaiEffort }
       modified = true
     }

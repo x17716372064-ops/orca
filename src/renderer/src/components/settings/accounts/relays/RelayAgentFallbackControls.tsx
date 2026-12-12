@@ -13,6 +13,7 @@ import type {
   RelaySecretMeta
 } from '../../../../../../shared/third-party-relays/relay-types'
 import { RelayOptionPills } from './RelayOptionPills'
+import { useTranslate } from '@/i18n/use-translate'
 
 const AUTO_FIRST_VALUE = '__auto_first__'
 const AUTO_MATCH_MODEL_VALUE = '__auto_match__'
@@ -28,6 +29,7 @@ export function RelayAgentFallbackControls({
   selectedProfiles: readonly RelayProfile[]
   onUpdateBinding: (agentId: string, patch: Partial<AgentRelayBinding>) => Promise<void>
 }): React.JSX.Element {
+  const t = useTranslate()
   const enabledProfiles = sortProfilesByCompatibility(
     agentId,
     selectedProfiles.filter((p) => p.enabled)
@@ -70,9 +72,17 @@ export function RelayAgentFallbackControls({
     <div className="space-y-1.5 rounded-md border border-border/50 bg-background/50 px-2.5 py-2">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-xs font-medium text-foreground">官方优先 · 额度耗尽自动切中转</div>
+          <div className="text-xs font-medium text-foreground">
+            {t(
+              'auto.components.settings.accounts.relays.RelayAgentFallbackControls.e97a9c7601',
+              '官方优先 · 额度耗尽自动切中转'
+            )}
+          </div>
           <div className="text-[11px] text-muted-foreground">
-            开启后默认先消耗官方额度，遇 429/限额自动切中转续跑，恢复后自动切回官方；可随时关闭。
+            {t(
+              'auto.components.settings.accounts.relays.RelayAgentFallbackControls.fa2411959c',
+              '开启后默认先消耗官方额度，遇 429/限额自动切中转续跑，恢复后自动切回官方；可随时关闭。'
+            )}
           </div>
         </div>
         <Switch
@@ -90,13 +100,21 @@ export function RelayAgentFallbackControls({
 
       {isFallbackOn ? (
         enabledProfiles.length === 0 ? (
-          <p className="text-[11px] text-amber-600 dark:text-amber-400">
-            请先在上方至少勾选一个已启用的中转站作为兜底备用通道。
+          <p className="text-[11px] text-status-warning-text ">
+            {t(
+              'auto.components.settings.accounts.relays.RelayAgentFallbackControls.f5215a98e8',
+              '请先在上方至少勾选一个已启用的中转站作为兜底备用通道。'
+            )}
           </p>
         ) : (
           <div className="space-y-1.5 pt-0.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-muted-foreground">优先兜底中转站</span>
+              <span className="text-[11px] text-muted-foreground">
+                {t(
+                  'auto.components.settings.accounts.relays.RelayAgentFallbackControls.18f3c1801b',
+                  '优先兜底中转站'
+                )}
+              </span>
               <Select
                 value={binding.fallbackProfileId ?? AUTO_FIRST_VALUE}
                 onValueChange={(value) => {
@@ -115,19 +133,39 @@ export function RelayAgentFallbackControls({
                   })
                 }}
               >
-                <SelectTrigger className="h-7 w-52 text-xs">
-                  <SelectValue placeholder="默认取首个已选中转站" />
+                <SelectTrigger className="h-7 w-52">
+                  <SelectValue
+                    placeholder={t(
+                      'auto.components.settings.accounts.relays.RelayAgentFallbackControls.ffe3c4c7e2',
+                      '默认取首个已选中转站'
+                    )}
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={AUTO_FIRST_VALUE}>默认（首个已选中转站）</SelectItem>
+                  <SelectItem value={AUTO_FIRST_VALUE}>
+                    {t(
+                      'auto.components.settings.accounts.relays.RelayAgentFallbackControls.cf3335c716',
+                      '默认（首个已选中转站）'
+                    )}
+                  </SelectItem>
                   {enabledProfiles.map((p) => {
                     const compatible = isProtocolCompatibleForAgent(agentId, p.protocol)
                     const missingKey = secretsMeta[p.id]?.hasKey === false
                     return (
                       <SelectItem key={p.id} value={p.id}>
                         {p.name}
-                        {!compatible ? ' ⚠协议不匹配' : ''}
-                        {missingKey ? ' (未填密钥)' : ''}
+                        {!compatible
+                          ? t(
+                              'auto.components.settings.accounts.relays.RelayAgentFallbackControls.ff6509fdaa',
+                              '⚠协议不匹配'
+                            )
+                          : ''}
+                        {missingKey
+                          ? t(
+                              'auto.components.settings.accounts.relays.RelayAgentFallbackControls.b4c2e957a2',
+                              '(未填密钥)'
+                            )
+                          : ''}
                       </SelectItem>
                     )
                   })}
@@ -135,7 +173,12 @@ export function RelayAgentFallbackControls({
               </Select>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-muted-foreground">兜底模型</span>
+              <span className="text-[11px] text-muted-foreground">
+                {t(
+                  'auto.components.settings.accounts.relays.RelayAgentFallbackControls.03c6c51953',
+                  '兜底模型'
+                )}
+              </span>
               {activeModels.length > 0 ? (
                 <Select
                   value={
@@ -149,12 +192,20 @@ export function RelayAgentFallbackControls({
                     })
                   }}
                 >
-                  <SelectTrigger className="h-7 w-52 text-xs">
-                    <SelectValue placeholder="自动匹配同官方模型" />
+                  <SelectTrigger className="h-7 w-52">
+                    <SelectValue
+                      placeholder={t(
+                        'auto.components.settings.accounts.relays.RelayAgentFallbackControls.2b97749b0e',
+                        '自动匹配同官方模型'
+                      )}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={AUTO_MATCH_MODEL_VALUE}>
-                      自动匹配同官方模型（默认）
+                      {t(
+                        'auto.components.settings.accounts.relays.RelayAgentFallbackControls.d3bd23273c',
+                        '自动匹配同官方模型（默认）'
+                      )}
                     </SelectItem>
                     {activeModels.map((m) => (
                       <SelectItem key={m} value={m}>
@@ -165,8 +216,11 @@ export function RelayAgentFallbackControls({
                 </Select>
               ) : (
                 <Input
-                  className="h-7 w-52 text-xs"
-                  placeholder="留空则自动匹配同名模型"
+                  className="h-7 w-52"
+                  placeholder={t(
+                    'auto.components.settings.accounts.relays.RelayAgentFallbackControls.baa15a5000',
+                    '留空则自动匹配同名模型'
+                  )}
                   value={binding.fallbackModel ?? ''}
                   onChange={(e) => {
                     void onUpdateBinding(agentId, {
@@ -193,7 +247,7 @@ export function RelayAgentFallbackControls({
                 key={w.message}
                 className={`rounded px-2 py-1 text-[11px] ${
                   w.level === 'warning'
-                    ? 'border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                    ? 'border border-status-warning-border bg-status-warning-background text-status-warning-text '
                     : 'bg-muted/50 text-muted-foreground'
                 }`}
               >

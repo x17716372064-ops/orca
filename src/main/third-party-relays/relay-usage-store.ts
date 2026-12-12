@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { AgentSessionContextUsage } from '../../shared/agent-session/conversation-context/agent-session-context-usage'
@@ -6,12 +6,12 @@ import { estimateRelayTurnCost } from '../../shared/third-party-relays/relay-pri
 import { aggregateRelayUsageSummary } from '../../shared/third-party-relays/relay-usage-aggregator'
 import type {
   LiveTurnMetricSnapshot,
-  RelayUsageEvent,
   RelayUsageFilter,
   RelayUsageSourceType,
   RelayUsageSummary,
   SessionLiveMetricsPayload
 } from '../../shared/third-party-relays/relay-usage-types'
+import { isStoredTurnEvent, type StoredTurnEvent } from './relay-usage-event-validation'
 import {
   buildSessionLiveMetricsPayload,
   consumeGatewayLiveHint,
@@ -35,10 +35,9 @@ export {
   type SessionUsageAttribution
 } from './relay-session-attribution'
 
-type StoredTurnEvent = RelayUsageEvent & { turnKey: string }
-
 const recordedTurnSignatures = new Map<string, string>()
 let customStoragePath: string | null = null
+let persistenceQueue = Promise.resolve()
 
 export function setRelayUsageStoragePathForTest(path: string | null): void {
   customStoragePath = path
@@ -230,31 +229,29 @@ export function recordJournalTurnUsage(input: {
     updatedAt: timestamp
   })
 
-  try {
-    const filePath = resolveUsageFilePath()
-    mkdirSync(dirname(filePath), { recursive: true })
-    appendFileSync(filePath, `${JSON.stringify(entry)}\n`, 'utf8')
-  } catch {
-    // Non-fatal: usage logging must never block chat execution.
-  }
+  const filePath = resolveUsageFilePath()
+  persistenceQueue = persistenceQueue
+    .then(async () => {
+      await mkdir(dirname(filePath), { recursive: true })
+      await appendFile(filePath, `${JSON.stringify(entry)}\n`, 'utf8')
+    })
+    .catch(() => undefined)
 }
 
-function readStoredEvents(): StoredTurnEvent[] {
+async function readStoredEvents(): Promise<StoredTurnEvent[]> {
   const filePath = resolveUsageFilePath()
-  if (!existsSync(filePath)) {
-    return []
-  }
   const byTurn = new Map<string, StoredTurnEvent>()
   try {
-    const raw = readFileSync(filePath, 'utf8')
+    await persistenceQueue
+    const raw = await readFile(filePath, 'utf8')
     for (const line of raw.split(/\r?\n/)) {
       const trimmed = line.trim()
       if (!trimmed) {
         continue
       }
       try {
-        const parsed = JSON.parse(trimmed) as StoredTurnEvent
-        if (parsed && typeof parsed.timestamp === 'number' && parsed.turnKey) {
+        const parsed: unknown = JSON.parse(trimmed)
+        if (isStoredTurnEvent(parsed)) {
           byTurn.set(parsed.turnKey, parsed)
         }
       } catch {
@@ -267,29 +264,33 @@ function readStoredEvents(): StoredTurnEvent[] {
   return Array.from(byTurn.values()).sort((a, b) => a.timestamp - b.timestamp)
 }
 
-export function getTurnLiveMetric(turnId: string): LiveTurnMetricSnapshot | null {
+export async function getTurnLiveMetric(turnId: string): Promise<LiveTurnMetricSnapshot | null> {
   if (!isLiveMetricsHydrated()) {
-    hydrateLiveMetricsFromEvents(readStoredEvents())
+    hydrateLiveMetricsFromEvents(await readStoredEvents())
   }
   return findTurnLiveMetric(turnId)
 }
 
-export function getSessionLiveMetrics(sessionId: string): SessionLiveMetricsPayload {
+export async function getSessionLiveMetrics(sessionId: string): Promise<SessionLiveMetricsPayload> {
   if (!isLiveMetricsHydrated()) {
-    hydrateLiveMetricsFromEvents(readStoredEvents())
+    hydrateLiveMetricsFromEvents(await readStoredEvents())
   }
   return buildSessionLiveMetricsPayload(sessionId)
 }
 
-export function getRelayUsageSummary(filter?: RelayUsageFilter): RelayUsageSummary {
-  return aggregateRelayUsageSummary(readStoredEvents(), filter)
+export async function getRelayUsageSummary(filter?: RelayUsageFilter): Promise<RelayUsageSummary> {
+  return aggregateRelayUsageSummary(await readStoredEvents(), filter)
 }
 
-export function clearRelayUsageStats(): void {
+export async function clearRelayUsageStats(): Promise<void> {
   recordedTurnSignatures.clear()
   resetLiveMetricsState()
   const filePath = resolveUsageFilePath()
-  if (existsSync(filePath)) {
-    writeFileSync(filePath, '', 'utf8')
-  }
+  persistenceQueue = persistenceQueue
+    .then(async () => {
+      await mkdir(dirname(filePath), { recursive: true })
+      await writeFile(filePath, '', 'utf8')
+    })
+    .catch(() => undefined)
+  await persistenceQueue
 }

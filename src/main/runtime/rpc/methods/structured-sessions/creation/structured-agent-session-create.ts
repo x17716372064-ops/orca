@@ -40,6 +40,7 @@ import { resolveUncommittedStructuredCreate } from './structured-agent-session-p
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
+import type { StructuredAgentSessionForWorktreeArgs } from './structured-agent-session-create-args'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -289,29 +290,9 @@ export async function commitStructuredAgentSessionCreate(args: {
   return tabId ? { ...result, value: { ...result.value, tabId } } : result
 }
 
-export async function createStructuredAgentSessionForWorktree(args: {
-  runtime: OrcaRuntimeService
-  ensureHost: () => Promise<StructuredAgentSessionHost>
-  caller: StructuredAgentSessionCaller
-  envelope: AgentSessionMutationEnvelope
-  worktree: string
-  agent: StructuredAgentId
-  activate: boolean
-  optionsMode?: 'replace-model-selection'
-  options?: Readonly<Record<string, string>>
-  tabId?: string
-  /** Create without starting the agent; its first message starts it. */
-  atRest?: true
-  /** Whom the chat's tab is for, decided by the creator (`commitStructuredAgentSessionCreate`). */
-  person: NewChatTabPerson
-  stampsActsFor?: true
-  author?: ChatAuthor
-  firstMessage?: StructuredAgentSessionFirstMessage
-  signal?: AbortSignal
-  userConversationName?: string
-  beforeFirstMessage?: () => void | Promise<void>
-  beforeDelivery?: () => boolean
-}): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
+export async function createStructuredAgentSessionForWorktree(
+  args: StructuredAgentSessionForWorktreeArgs
+): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   // An at-rest create's ledger row is keyed by its intent, as a client's create is.
   const envelope = args.atRest
     ? { ...args.envelope, payloadFingerprint: structuredAgentSessionCreateIntentFingerprint(args) }

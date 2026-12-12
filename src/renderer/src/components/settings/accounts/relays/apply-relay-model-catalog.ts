@@ -17,6 +17,7 @@ import {
   resolveRelayConfigForLaunch
 } from '../../../../../../shared/third-party-relays/relay-resolver'
 import type { ThirdPartyRelayConfig } from '../../../../../../shared/third-party-relays/relay-types'
+import { translate } from '@/i18n/i18n'
 
 export function pruneStaleRelayLaunchChoices(
   launchChoices: Record<string, { model?: string; effort?: string }> | undefined,
@@ -118,7 +119,11 @@ export function withThirdPartyRelaySessionChoices(
     .map((entry) => ({
       value: entry.encodedId,
       label: entry.label,
-      description: `中转站: ${entry.profileName}`
+      description: translate(
+        'auto.components.settings.accounts.relays.apply.relay.model.catalog.b10a7e2c85',
+        '中转站: {{value0}}',
+        { value0: entry.profileName }
+      )
     }))
 
   return resolved.coexistWithOfficial

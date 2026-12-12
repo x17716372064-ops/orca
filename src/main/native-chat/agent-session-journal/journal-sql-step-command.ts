@@ -1,7 +1,8 @@
 import type Database from '../../sqlite/sync-database'
 import type { JournalWriterCommand } from './journal-writer-command'
 import { finishJournalSqlCommand } from './journal-sql-command-result'
-import { runJournalSqlSteps, journalSqlTextSteps } from './journal-sql-steps'
+import { runJournalSqlSteps } from './journal-sql-steps'
+import { journalSqlTextSteps } from './journal-sql-text-steps'
 import { applyJournalSqlMessageSteps } from './journal-sql-message-commit'
 
 /** Sparse text snapshots keep their body-free message route and never invalidate their stream. */

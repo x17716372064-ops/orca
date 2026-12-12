@@ -20,10 +20,8 @@ import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session
 import { structuredAgentCreateSupportAt } from '../../agent-session/launch/structured-agent-create-support-at'
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentSessionStoreOnDisk } from '../../agent-session/records/agent-session-record-store-slot'
-import { ensureStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
-import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-session/installation/structured-agent-session-runtime'
-import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
+import { hasPersistedStructuredAgentSessionStore } from './structured-session-store-presence'
+import { restoreStructuredAgentSessionStartup } from './structured-session-startup-restoration'
 import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -308,19 +306,13 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   protected async prepareStructuredAgentSessionStartupRestorationOnce(): Promise<void> {
     const startup = this.structuredAgentSessionStartupOpen
     this.structuredAgentSessionStartupOpen = undefined
-    if (!(startup ? startup.persisted : this.hasPersistedStructuredAgentSessionStore())) {
+    if (!(startup ? startup.persisted : hasPersistedStructuredAgentSessionStore())) {
       return
     }
-    await ensureStructuredAgentSessionHostUnlessRefused(() =>
-      ensureStructuredAgentSessionHostAfterStartupOpen(startup?.opened, (request) =>
-        this.ensureStructuredAgentSessionHost(request)
-      )
-    )
-    await this.refreshMobileSessionPtyRecords()
-    await getStructuredAgentSessionHost()?.reconcileRestartLeases()
-  }
-
-  protected hasPersistedStructuredAgentSessionStore(): boolean {
-    return hasPersistedStructuredAgentSessionStoreOnDisk(getProfileUserDataPath())
+    await restoreStructuredAgentSessionStartup({
+      startupOpened: startup?.opened,
+      ensureHost: (request) => this.ensureStructuredAgentSessionHost(request),
+      refreshMobileSessionPtyRecords: () => this.refreshMobileSessionPtyRecords()
+    })
   }
 }

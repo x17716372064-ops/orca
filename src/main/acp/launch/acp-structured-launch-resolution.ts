@@ -3,7 +3,7 @@ import {
   launchAntigravityChatAuth
 } from '../../antigravity/antigravity-chat-auth-environment'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
-import { buildIntendedOptionsWithoutRelayPrefix } from '../../../shared/third-party-relays/relay-resolver-helpers'
+import { buildIntendedOptionsWithoutRelayPrefix } from '../../../shared/third-party-relays/relay-resolution'
 import type { McpServer } from '../generated/acp-protocol.generated'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'

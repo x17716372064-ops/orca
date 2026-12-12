@@ -12,6 +12,10 @@ import {
 import { resolveRelayConfigForLaunch } from './relay-resolver'
 import type { ThirdPartyRelayConfig } from './relay-types'
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 describe('relay-failover', () => {
   it('detects quota exhaustion without false positives on regular 400/404 errors', () => {
     expect(isQuotaExhaustedResponse(429, '{}')).toBe(true)
@@ -78,7 +82,13 @@ describe('relay-failover', () => {
       ]
     })
     expect(cleaned.thinking).toBeUndefined()
-    const assistantMsg = (cleaned.messages as { content: { type: string }[] }[])[1]!
+    if (!Array.isArray(cleaned.messages)) {
+      throw new Error('Retry payload messages were not retained')
+    }
+    const assistantMsg: unknown = cleaned.messages[1]
+    if (!isRecord(assistantMsg) || !Array.isArray(assistantMsg.content)) {
+      throw new Error('Assistant message content was not retained')
+    }
     expect(assistantMsg.content).toEqual([{ type: 'tool_use', id: 't1', name: 'bash', input: {} }])
   })
 

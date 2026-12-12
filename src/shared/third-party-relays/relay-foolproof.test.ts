@@ -7,10 +7,11 @@ import {
   sortProfilesByCompatibility
 } from './relay-foolproof'
 import { resolveRelayConfigForLaunch } from './relay-resolver'
+import { buildRelayLaunchInjection } from './relay-env-builder'
 import type { ThirdPartyRelayConfig } from './relay-types'
 
 describe('relay-foolproof', () => {
-  it('enforces positive allowlist for auto-fallback and blocks antigravity relay injection', () => {
+  it('supports Gemini relays for Antigravity and keeps auto-fallback disabled', () => {
     expect(isRelayAutoFallbackSupported('claude')).toBe(true)
     expect(isRelayAutoFallbackSupported('codex')).toBe(true)
     expect(isRelayAutoFallbackSupported('gemini')).toBe(true)
@@ -22,7 +23,7 @@ describe('relay-foolproof', () => {
     expect(isRelayAutoFallbackSupported('grok')).toBe(true)
 
     expect(isRelayAutoFallbackSupported('antigravity')).toBe(false)
-    expect(isThirdPartyRelaySupported('antigravity')).toBe(false)
+    expect(isThirdPartyRelaySupported('antigravity')).toBe(true)
     expect(isRelayAutoFallbackSupported('custom-unknown-cli')).toBe(false)
 
     const config: ThirdPartyRelayConfig = {
@@ -55,9 +56,33 @@ describe('relay-foolproof', () => {
       overrides: [],
       customAgents: []
     }
-    const agyResolved = resolveRelayConfigForLaunch(config, { agentId: 'antigravity' })
-    expect(agyResolved.shouldInject).toBe(false)
-    expect(agyResolved.autoFallbackToRelay).toBeUndefined()
+    const geminiProfile = {
+      ...config.profiles[0],
+      protocol: 'gemini' as const,
+      authMode: 'gemini-api-key' as const
+    }
+    const agyResolved = resolveRelayConfigForLaunch(
+      {
+        ...config,
+        profiles: [geminiProfile],
+        bindings: {
+          antigravity: {
+            ...config.bindings.antigravity,
+            profileId: geminiProfile.id
+          }
+        }
+      },
+      { agentId: 'antigravity' }
+    )
+    expect(agyResolved.shouldInject).toBe(true)
+    expect(agyResolved.profile?.protocol).toBe('gemini')
+    expect(agyResolved.autoFallbackToRelay).toBe(false)
+    expect(buildRelayLaunchInjection(agyResolved, 'test-key', 'agy', 'antigravity').env).toEqual({
+      GOOGLE_GEMINI_BASE_URL: 'https://relay.example.com',
+      GEMINI_API_KEY: 'test-key'
+    })
+
+    expect(resolveRelayConfigForLaunch(config, { agentId: 'antigravity' }).shouldInject).toBe(false)
   })
 
   it('detects agent protocol compatibility and sorts compatible profiles first', () => {
@@ -67,6 +92,7 @@ describe('relay-foolproof', () => {
     expect(isProtocolCompatibleForAgent('codex', 'anthropic')).toBe(false)
     expect(isProtocolCompatibleForAgent('dsh', 'deepseek')).toBe(true)
     expect(isProtocolCompatibleForAgent('qwen-code', 'openai')).toBe(true)
+    expect(isProtocolCompatibleForAgent('antigravity', 'gemini')).toBe(true)
     expect(isProtocolCompatibleForAgent('antigravity', 'anthropic')).toBe(false)
     expect(isProtocolCompatibleForAgent('claude', 'custom')).toBe(true)
 

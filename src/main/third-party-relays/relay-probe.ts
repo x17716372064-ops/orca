@@ -5,6 +5,7 @@ import type {
   RelayProtocol,
   RelayTestSummary
 } from '../../shared/third-party-relays/relay-types'
+import { isRecord } from '../../shared/third-party-relays/relay-json'
 
 const REQUEST_TIMEOUT_MS = 10_000
 
@@ -61,16 +62,15 @@ function buildHeaders(
 }
 
 export function extractRelayModelIds(payload: unknown): string[] {
-  if (!payload || typeof payload !== 'object') {
+  if (!isRecord(payload)) {
     return []
   }
-  const obj = payload as Record<string, unknown>
   const ids = new Set<string>()
 
-  if (Array.isArray(obj.data)) {
-    for (const item of obj.data) {
-      if (item && typeof item === 'object') {
-        const id = (item as Record<string, unknown>).id
+  if (Array.isArray(payload.data)) {
+    for (const item of payload.data) {
+      if (isRecord(item)) {
+        const id = item.id
         if (typeof id === 'string' && id.trim()) {
           ids.add(id.trim())
         }
@@ -80,16 +80,11 @@ export function extractRelayModelIds(payload: unknown): string[] {
     }
   }
 
-  if (Array.isArray(obj.models)) {
-    for (const item of obj.models) {
-      if (item && typeof item === 'object') {
-        const record = item as Record<string, unknown>
+  if (Array.isArray(payload.models)) {
+    for (const item of payload.models) {
+      if (isRecord(item)) {
         const rawName =
-          typeof record.id === 'string'
-            ? record.id
-            : typeof record.name === 'string'
-              ? record.name
-              : null
+          typeof item.id === 'string' ? item.id : typeof item.name === 'string' ? item.name : null
         if (rawName && rawName.trim()) {
           ids.add(rawName.trim().replace(/^models\//, ''))
         }

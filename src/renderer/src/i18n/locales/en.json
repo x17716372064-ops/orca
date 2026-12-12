@@ -7352,6 +7352,28 @@
             "granted": "Granted {{amount}}",
             "splitShort": "({{toppedUp}} topped up · {{granted}} granted)",
             "insufficientShort": "Insufficient balance"
+          },
+          "usage": {
+            "StatusBarRelayUsageChip": {
+              "e1ac70210c": "查看今日官方与中转 Token、费用、速度与缓存统计",
+              "87cb44cdb1": "兜底:{{value0}}",
+              "7e8c8aa2c5": "兜底中",
+              "40f28e76b7": "今日全渠道本地用量",
+              "3c6e07ccc1": "刷新统计",
+              "3a7f0a41d2": "今日暂无已结算对话记录。",
+              "7f0900f7ac": "估算费用",
+              "da9d696f72": "缓存命中",
+              "56396a8311": "平均速度",
+              "d836bb321d": "{{value0}} t/s",
+              "9df9872310": "官方限额冷却中 · 已自动切中转",
+              "fdd4c7d8f8": "已清除官方冷却状态，下一条消息将尝试切回官方",
+              "81851d0d42": "立即尝试切回官方",
+              "4d7d67fbae": "通道预计恢复：",
+              "e24d95d275": "已切至",
+              "ebcf43a218": "（预计",
+              "6d52e1c1ef": "恢复）",
+              "a7f0508058": "打开完整统计面板 →"
+            }
           }
         }
       },
@@ -7663,6 +7685,44 @@
           "remoteCaption": "Stats and usage recorded on {{value0}}. Enable and Refresh act on {{value0}}.",
           "tooOldTitle": "{{value0}} can't report usage yet",
           "tooOldBody": "It runs an older version of Orca. Update Orca on {{value0}} to see its token usage here."
+        },
+        "RelayUsagePane": {
+          "554a46eb21": "今日",
+          "5109f16caa": "7 天",
+          "319e45a225": "30 天",
+          "33bdd3331f": "全部",
+          "c95eaa61cf": "全部来源",
+          "407673b510": "全部来源（官方+中转）",
+          "1f5fd5d4d9": "仅官方直连",
+          "9ec9172fec": "仅第三方中转",
+          "b662273a58": "全部代理",
+          "e7984c6944": "刷新",
+          "c8d7ce50bc": "确认清空?",
+          "5cc43a8dcc": "清空",
+          "08068453d1": "估算费用",
+          "dbf95b3dea": "Token 总量",
+          "0b8525a6b4": "缓存命中率",
+          "62166a56d5": "平均输出速度",
+          "781a9d1238": "Token 构成与上下文占用",
+          "9613e5af46": "平均上下文",
+          "b450ac2dfa": "· 峰值",
+          "95ced47023": "Cache Read {{value0}}%",
+          "304044d9aa": "Input {{value0}}%",
+          "a49ba3aa3a": "Output {{value0}}%",
+          "26a27e127b": "缓存读取",
+          "ce916473c2": "新增输入",
+          "894dde6158": "模型输出",
+          "7478231b05": "每日 Token 趋势",
+          "d7a8f4787a": "{{value0}} | {{value1}} | {{value2}} | {{value3}} tok/s",
+          "97ce823e6b": "模型与来源明细（本地实时记录）",
+          "0dc372c03d": "当前筛选条件下暂无对话记录。发起任意官方或中转会话后，此处将自动累计 Token、速度、缓存与上下文数据。",
+          "e761a75d23": "来源 / 代理 / 模型",
+          "6e7c58e66d": "Turns",
+          "2809ee5266": "入 / 出 / 缓",
+          "8214e8ac30": "缓存率",
+          "7669bd28b1": "速度",
+          "cd591a8d0e": "峰值上下文",
+          "bda3239cc4": "{{value0}} t/s"
         }
       },
       "sparse": {
@@ -11986,6 +12046,165 @@
                 "aic": "aic",
                 "credits": "ai credits"
               }
+            }
+          },
+          "AccountsPane": {
+            "466d64a3e6": "第三方 API 中转 Third-Party Relays",
+            "a9e5b0466b": "Anthropic OpenAI Gemini DeepSeek Base URL API Key",
+            "665e191656": "relay",
+            "fed96eb1f6": "proxy",
+            "fdd87d0b2a": "deepseek",
+            "bd0e179cb1": "base url",
+            "ec76a78a6c": "中转"
+          },
+          "relays": {
+            "apply": {
+              "relay": {
+                "model": {
+                  "catalog": {
+                    "b10a7e2c85": "中转站: {{value0}}"
+                  }
+                }
+              }
+            },
+            "RelayAgentBindingsTab": {
+              "bbd1c1d38c": "暂无中转站配置。请先点击右上角「添加中转站」或切换到「中转站管理」添加一个站点，再为各个代理绑定。",
+              "8738e0fe32": "官方优先兜底",
+              "c47565b88e": "共存模式",
+              "f5f4694494": "未启用全局绑定",
+              "64e3e9387d": "从缓存模型快捷选择...",
+              "b4014f7388": "跟随默认 ({{value0}})",
+              "5147b10c28": "使用默认模型",
+              "3e84c28f07": "或手动输入默认模型 ID...",
+              "c79202f979": "默认模型覆盖（可选）",
+              "1bb42c94cf": "已开启共存模式，请至少勾选上方一个中转站，否则模型列表中不会出现中转模型。",
+              "7c4262ee1c": "共存模式：仅选中转模型时走中转（官方模型直连官方）",
+              "cbfdefd0aa": "dsh 已原生支持官方模型与 orca-relay 中转模型同会话共存",
+              "c09aaf9504": "收起专属环境变量 ▲",
+              "65119e957a": "配置专属环境变量 ▼",
+              "50e090f83f": "提示：Codex CLI 使用 /v1/responses 协议，请确认所选中转通道已开启 Responses API 兼容（如新版 NewAPI / OneAPI）。",
+              "251543ba2c": "每行 KEY=VALUE，例如 HTTP_TIMEOUT=60000",
+              "2d48c64d10": "已保存 {{value0}} 专属环境变量",
+              "67d72c7764": "保存环境变量",
+              "0bc34c12c9": "添加自定义代理 ID（如 cursor / qoder）",
+              "43957631e9": "添加代理"
+            },
+            "RelayAgentFallbackControls": {
+              "e97a9c7601": "官方优先 · 额度耗尽自动切中转",
+              "fa2411959c": "开启后默认先消耗官方额度，遇 429/限额自动切中转续跑，恢复后自动切回官方；可随时关闭。",
+              "f5215a98e8": "请先在上方至少勾选一个已启用的中转站作为兜底备用通道。",
+              "18f3c1801b": "优先兜底中转站",
+              "ffe3c4c7e2": "默认取首个已选中转站",
+              "cf3335c716": "默认（首个已选中转站）",
+              "ff6509fdaa": "⚠协议不匹配",
+              "b4c2e957a2": "(未填密钥)",
+              "03c6c51953": "兜底模型",
+              "2b97749b0e": "自动匹配同官方模型",
+              "d3bd23273c": "自动匹配同官方模型（默认）",
+              "baa15a5000": "留空则自动匹配同名模型"
+            },
+            "RelayOptionPills": {
+              "bed4c62f00": "默认",
+              "80c09848cd": "Low",
+              "ceed5a78e2": "Med",
+              "124ba89312": "High",
+              "a09aea60a0": "XHigh",
+              "26c85db03b": "Max",
+              "3a5619e1c2": "⚡ Fast",
+              "ad9ab5782e": "标准",
+              "232ef8b2d5": "推理程度",
+              "04f96d76ad": "Fast 模式"
+            },
+            "RelayProfileDialog": {
+              "db939e59d5": "编辑中转站",
+              "e92b6c7359": "添加第三方中转站",
+              "ee91d0daaa": "API Key 使用本机安全存储加密保存，不在明文设置中出现。",
+              "488008ec03": "取消",
+              "a44edb94c4": "保存中转站",
+              "4452650e2e": "中转站名称",
+              "9409fc147b": "例如 公司 OneAPI / DeepSeek 官方",
+              "9d39202148": "协议预设",
+              "6ae6fe6d9a": "鉴权环境变量",
+              "d0e3e38645": "自定义密钥环境变量名",
+              "bea2b9a1ec": "例如 MY_RELAY_API_KEY",
+              "4162ddaa9e": "Base URL",
+              "2575621e05": "API Key",
+              "902ed780dc": "（已保存 {{value0}}，留空保留原密钥）",
+              "bfee6d4221": "sk-...",
+              "456950d7d3": "清空已保存密钥",
+              "8d1a47ba18": "测试连接",
+              "cc8b6956be": "获取模型",
+              "9508e2b32c": "从已获取模型中选择（共",
+              "3f1d0870d4": "个）",
+              "af97de2b45": "点选默认模型...",
+              "30a9da5a8e": "选择模型...",
+              "3e83622bb2": "默认模型（可选）",
+              "40fa2bebb9": "例如 claude-sonnet-4-6 / deepseek-chat",
+              "a6a2ce8ac4": "额外环境变量（每行 KEY=VALUE，可选）",
+              "d818863fb2": "ANTHROPIC_SMALL_FAST_MODEL=claude-haiku",
+              "429ff65a25": "启用此中转站"
+            },
+            "ThirdPartyRelaysSection": {
+              "0232eab7ba": "还没有中转站，点击上方「添加中转站」即可配置（支持 Anthropic / OpenAI / Gemini / DeepSeek）。",
+              "00ce084a69": "个模型",
+              "cbd5c4bd4e": "连通 {{value0}}ms",
+              "8b27f3e8ea": "连接异常",
+              "96c4ca9c67": "密钥: {{value0}}",
+              "4f5da7fc30": "未设置密钥",
+              "f04a3cc410": "编辑 / 测试",
+              "9ea4ee45d1": "已保存中转站「{{value0}}」",
+              "6d11bb176a": "已删除中转站「{{value0}}」",
+              "f4f87e3e87": "第三方 API 中转（按代理独立配置）",
+              "795a442589": "集中管理多个第三方中转站，为 Claude、Codex、Gemini、DeepSeek 等每个代理或工作区独立配置与开关；自动兼容 Windows 与 WSL。",
+              "9d54a32d58": "添加中转站",
+              "7a2a2f1aae": "启用第三方中转总开关",
+              "6ec7da2213": "已启用 {{value0}} 个代理中转，{{value1}} 条工作区/项目覆盖",
+              "fbe6abafea": "内置中转已暂停，沿用代理原配置，其他插件仍可能生效",
+              "9e0e9851ae": "聊天界面显示实时模型 / 速度 / 上下文 / 缓存",
+              "a8727727ea": "开启后在单聊输入框上方实时展示当前模型、输出速度、上下文与缓存，并在每条回复底部保留快照（群聊仅在消息底部展示）。",
+              "c60ce79a06": "代理独立配置",
+              "73d57d1541": "中转站管理 (",
+              "59352a13c5": "项目/工作区覆盖 ("
+            },
+            "RelayScopeOverridesTab": {
+              "b81ade4d2d": "优先级：Bot / 工作区覆盖 &gt; 项目覆盖 &gt; 全局代理配置",
+              "102ea4f9a4": "覆盖当前工作区",
+              "7a1a41ace3": "新建覆盖规则",
+              "75392f7566": "暂无 Bot、项目或工作区覆盖规则。",
+              "b8328c8fe9": "Bot 专属",
+              "043b8c05cf": "工作区",
+              "9960a1e3d9": "项目",
+              "65166cd502": "生效代理：",
+              "e3ec480dc5": "全部代理 (*)",
+              "bc3bbdd22d": " · 兜底: {{value0}}",
+              "0fc33c7d2a": " · 模型: {{value0}}",
+              "ede71a24a9": " · 推理: {{value0}}",
+              "1b7c5a67b9": "· ⚡Fast",
+              "95bdbd1c39": "编辑"
+            },
+            "ScopeOverrideDialog": {
+              "37d9125d08": "编辑覆盖规则",
+              "5bb7084960": "新建项目/工作区覆盖",
+              "1433b13145": "覆盖规则优先级高于全局代理绑定。",
+              "b60a0ec6f2": "作用域类型",
+              "9b333c93a0": "工作区 (Worktree)",
+              "4fbd954d22": "项目 (Repository)",
+              "0f9cc1b5ec": "目标工作区",
+              "04bd2de5d6": "目标项目",
+              "444737a891": "请选择...",
+              "7d62da4868": "生效代理",
+              "8f12c2b44e": "全部代理 (*)",
+              "cf8b718183": "模式",
+              "78a32bb4fd": "使用指定中转站",
+              "3eea0f51f4": "沿用代理原配置（跳过内置中转）",
+              "b8f53a428f": "中转站",
+              "3b6f1637f4": "选择中转站...",
+              "9c4214573d": "模型覆盖（可选）",
+              "b4c4b4343a": "留空跟随中转站默认",
+              "f46e8371fa": "额外环境变量 (KEY=VALUE)",
+              "931eab8be6": "启用规则",
+              "25ecafb82a": "取消",
+              "a2cdb141d6": "保存规则"
             }
           }
         },
@@ -21563,6 +21782,25 @@
             "failed": "Chat could not be started.",
             "unknown": "Chat connection could not be confirmed.",
             "retry": "Retry"
+          },
+          "usage": {
+            "use": {
+              "chat": {
+                "live": {
+                  "metrics": {
+                    "62def359fc": "线路来源",
+                    "55181b6fa3": "实际模型",
+                    "707dbe3526": "输出速度",
+                    "0c9886b4d1": "首字延迟",
+                    "df6cc52663": "总耗时",
+                    "5d819f9b85": "Token 收支",
+                    "a4f8698cd5": "缓存读写",
+                    "1395f71aa2": "费用估算",
+                    "22a99489b9": "上下文占用"
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -21955,6 +22193,31 @@
         "statusErrorTitle": "Unable to verify organization access",
         "statusErrorDescription": "Orca could not check your organization sign-in status. Try again to continue.",
         "retryStatusCheck": "Retry"
+      },
+      "bots": {
+        "settings": {
+          "view": {
+            "BotRelayPolicyGroup": {
+              "4b842635ab": "中转与额度兜底（仅当前 Bot）",
+              "82982cad22": "当前代理的启动方式不支持第三方 API 中转。",
+              "7c8ed6bbb9": "清除残留中转配置",
+              "d208718033": "线路策略",
+              "204e79aeb1": "尚未添加启用的中转站，请先在「设置 → AI 提供商账户 → 第三方 API 中转」中添加中转站。",
+              "55b3794c52": "兜底中转站",
+              "3d84130912": "指定中转站",
+              "e5e98db172": "选择中转站",
+              "61d807495c": "⚠协议不匹配",
+              "6bcb749754": "(未填密钥)",
+              "45cbdfcb40": "兜底模型",
+              "5ee11813d9": "自动匹配同官方模型",
+              "1b1321ee76": "自动匹配同官方模型（默认）",
+              "f8ad420b4b": "留空自动匹配",
+              "49b7a79320": "刷新该中转站模型列表",
+              "87ad1003bb": "模型覆盖（可选）",
+              "946090de54": "留空则使用所选中转默认模型"
+            }
+          }
+        }
       }
     },
     "i18n": {
@@ -33656,6 +33919,9 @@
       "needAttention_other": "{{count}} need attention",
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
+    },
+    "usage": {
+      "speedUnit": "t/s"
     }
   },
   "files": {
@@ -33684,5 +33950,9 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "thirdPartyRelays": {
+    "antigravityCliRelaySettings": "Antigravity CLI 可接 Gemini 协议中转。在 ~/.gemini/antigravity-cli/settings.json 设置 modelProvider: gemini 后，ORCA 会注入 GOOGLE_GEMINI_BASE_URL 和 GEMINI_API_KEY。桌面端 Antigravity 2.15.0+ 官方支持 Enterprise Gateway，需组织管理员配置 AGY_LLM_GATEWAY_* 或 admin_settings.json。这是 Google Cloud Gemini Enterprise 路由，与通用 Gemini API Key 中转不同。ORCA 当前仅为 Antigravity CLI 注入固定中转，不支持官方额度自动兜底。",
+    "agentNotSupported": "当前代理的启动方式不支持第三方 API 中转。"
   }
 }

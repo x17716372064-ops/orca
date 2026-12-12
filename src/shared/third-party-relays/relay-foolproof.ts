@@ -26,11 +26,11 @@ const EXPECTED_PROTOCOLS_BY_AGENT: Record<string, readonly RelayProtocol[]> = {
   kimi: ['openai', 'anthropic', 'custom'],
   droid: ['anthropic', 'openai', 'custom'],
   grok: ['openai', 'custom'],
-  antigravity: []
+  antigravity: ['gemini']
 }
 
 export function isThirdPartyRelaySupported(agentId: string): boolean {
-  return agentId !== 'antigravity'
+  return agentId !== 'antigravity' || EXPECTED_PROTOCOLS_BY_AGENT.antigravity.includes('gemini')
 }
 
 export function isRelayAutoFallbackSupported(agentId: string): boolean {

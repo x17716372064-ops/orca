@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -16,7 +14,6 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   getRelayFoolproofWarnings,
-  isProtocolCompatibleForAgent,
   isRelayAutoFallbackSupported,
   isThirdPartyRelaySupported,
   sortProfilesByCompatibility
@@ -30,11 +27,12 @@ import type {
   ThirdPartyRelayConfig
 } from '../../../../../shared/third-party-relays/relay-types'
 import { autoFetchRelayProfileModels } from '../../settings/accounts/relays/apply-relay-model-catalog'
-import { RelayOptionPills } from '../../settings/accounts/relays/RelayOptionPills'
+import { BotRelayProfileControls } from './BotRelayProfileControls'
 import { SettingsInsetGroup } from './BotSettingsRows'
+import { useTranslate } from '@/i18n/use-translate'
 
 type BotRelayMode = 'global' | 'direct' | 'official-fallback' | 'relay'
-const AUTO_MATCH_MODEL_VALUE = '__auto_match__'
+const BOT_RELAY_MODES = ['global', 'direct', 'official-fallback', 'relay'] as const
 
 const MODE_LABELS: Record<BotRelayMode, string> = {
   global: '跟随全局设置',
@@ -139,6 +137,7 @@ function buildUpdatedBotRelayConfig(args: {
 }
 
 export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
+  const t = useTranslate()
   const relayConfig = useAppStore((s) => s.settings?.thirdPartyRelays)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const config = relayConfig ?? createDefaultThirdPartyRelayConfig()
@@ -220,12 +219,18 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
 
   if (!supportsRelay) {
     return (
-      <SettingsInsetGroup title="中转与额度兜底（仅当前 Bot）">
+      <SettingsInsetGroup
+        title={t(
+          'auto.components.bots.settings.view.BotRelayPolicyGroup.4b842635ab',
+          '中转与额度兜底（仅当前 Bot）'
+        )}
+      >
         <div className="space-y-2 px-3 py-2.5 text-xs">
-          <p className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
-            Antigravity 智能体使用 Google 专有官方通道，无法切至第三方 Anthropic/OpenAI
-            中转。如需官方额度耗尽自动切中转，请使用 Claude / Codex / Gemini / DeepSeek
-            等标准智能体；Antigravity 多账号可在账户设置中开启自动切号。
+          <p className="rounded border border-status-warning-border bg-status-warning-background px-2 py-1.5 text-[11px] text-status-warning-text ">
+            {t(
+              'auto.components.bots.settings.view.BotRelayPolicyGroup.82982cad22',
+              '当前代理的启动方式不支持第三方 API 中转。'
+            )}
           </p>
           {currentOverride ? (
             <div className="flex justify-end">
@@ -233,10 +238,13 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7 text-xs"
+                className="h-7"
                 onClick={() => saveOverride('global')}
               >
-                清除残留中转配置
+                {t(
+                  'auto.components.bots.settings.view.BotRelayPolicyGroup.7c8ed6bbb9',
+                  '清除残留中转配置'
+                )}
               </Button>
             </div>
           ) : null}
@@ -246,20 +254,30 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
   }
 
   return (
-    <SettingsInsetGroup title="中转与额度兜底（仅当前 Bot）">
+    <SettingsInsetGroup
+      title={t(
+        'auto.components.bots.settings.view.BotRelayPolicyGroup.4b842635ab',
+        '中转与额度兜底（仅当前 Bot）'
+      )}
+    >
       <div className="space-y-2.5 px-3 py-2.5 text-xs">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-muted-foreground">线路策略</span>
-            <Badge
-              variant={mode === 'global' ? 'outline' : 'secondary'}
-              className="max-w-36 truncate text-[10px]"
-            >
-              {statusBadgeText}
-            </Badge>
+            <span className="text-muted-foreground">
+              {t('auto.components.bots.settings.view.BotRelayPolicyGroup.d208718033', '线路策略')}
+            </span>
+            <Badge variant={mode === 'global' ? 'outline' : 'secondary'}>{statusBadgeText}</Badge>
           </div>
-          <Select value={mode} onValueChange={(val) => saveOverride(val as BotRelayMode)}>
-            <SelectTrigger className="h-7 w-56 text-xs">
+          <Select
+            value={mode}
+            onValueChange={(val) => {
+              const nextMode = BOT_RELAY_MODES.find((candidate) => candidate === val)
+              if (nextMode) {
+                saveOverride(nextMode)
+              }
+            }}
+          >
+            <SelectTrigger className="h-7 w-56">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -275,136 +293,44 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
           </Select>
         </div>
 
-        {(mode === 'official-fallback' || mode === 'relay') && sortedProfiles.length === 0 ? (
-          <p className="text-[11px] text-amber-600 dark:text-amber-400">
-            尚未添加启用的中转站，请先在「设置 → AI 提供商账户 → 第三方 API 中转」中添加中转站。
+        {bot.agent === 'antigravity' ? (
+          <p className="rounded border border-status-warning-border bg-status-warning-background px-2 py-1.5 text-[11px] text-status-warning-text ">
+            {t(
+              'thirdPartyRelays.antigravityCliRelaySettings',
+              'Antigravity CLI 可接 Gemini 协议中转。在 ~/.gemini/antigravity-cli/settings.json 设置 modelProvider: gemini 后，ORCA 会注入 GOOGLE_GEMINI_BASE_URL 和 GEMINI_API_KEY。桌面端 Antigravity 2.15.0+ 官方支持 Enterprise Gateway，需组织管理员配置 AGY_LLM_GATEWAY_* 或 admin_settings.json。这是 Google Cloud Gemini Enterprise 路由，与通用 Gemini API Key 中转不同。ORCA 当前仅为 Antigravity CLI 注入固定中转，不支持官方额度自动兜底。'
+            )}
           </p>
         ) : null}
 
-        {(mode === 'official-fallback' || mode === 'relay') && sortedProfiles.length > 0 ? (
-          <div className="space-y-2 border-t border-border/40 pt-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">
-                {mode === 'official-fallback' ? '兜底中转站' : '指定中转站'}
-              </span>
-              <Select
-                value={activeProfileId}
-                onValueChange={(nextProfileId) => {
-                  const nextModels =
-                    sortedProfiles.find((p) => p.id === nextProfileId)?.cachedModels ?? []
-                  const keepFallback =
-                    currentOverride?.fallbackModel &&
-                    nextModels.includes(currentOverride.fallbackModel)
-                      ? currentOverride.fallbackModel
-                      : null
-                  saveOverride(mode, { profileId: nextProfileId, fallbackModel: keepFallback })
-                }}
-              >
-                <SelectTrigger className="h-7 w-56 text-xs">
-                  <SelectValue placeholder="选择中转站" />
-                </SelectTrigger>
-                <SelectContent>
-                  {sortedProfiles.map((p) => {
-                    const compatible = isProtocolCompatibleForAgent(bot.agent, p.protocol)
-                    const missingKey = secretsMeta[p.id]?.hasKey === false
-                    return (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
-                        {!compatible ? ' ⚠协议不匹配' : ''}
-                        {missingKey ? ' (未填密钥)' : ''}
-                      </SelectItem>
-                    )
-                  })}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {mode === 'official-fallback' ? (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">兜底模型</span>
-                <div className="flex w-56 items-center gap-1">
-                  {activeModels.length > 0 ? (
-                    <Select
-                      value={
-                        currentOverride?.fallbackModel &&
-                        activeModels.includes(currentOverride.fallbackModel)
-                          ? currentOverride.fallbackModel
-                          : AUTO_MATCH_MODEL_VALUE
-                      }
-                      onValueChange={(val) =>
-                        saveOverride(mode, {
-                          fallbackModel: val === AUTO_MATCH_MODEL_VALUE ? null : val
-                        })
-                      }
-                    >
-                      <SelectTrigger className="h-7 flex-1 text-xs">
-                        <SelectValue placeholder="自动匹配同官方模型" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={AUTO_MATCH_MODEL_VALUE}>
-                          自动匹配同官方模型（默认）
-                        </SelectItem>
-                        {activeModels.map((m) => (
-                          <SelectItem key={m} value={m}>
-                            {m}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <Input
-                      className="h-7 flex-1 text-xs"
-                      placeholder="留空自动匹配"
-                      value={currentOverride?.fallbackModel ?? ''}
-                      onChange={(e) =>
-                        saveOverride(mode, { fallbackModel: e.target.value.trim() || null })
-                      }
-                    />
-                  )}
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="outline"
-                    disabled={fetchingModels || !activeProfile}
-                    title="刷新该中转站模型列表"
-                    onClick={refreshModels}
-                  >
-                    <RefreshCw className={`size-3 ${fetchingModels ? 'animate-spin' : ''}`} />
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">模型覆盖（可选）</span>
-                <Input
-                  className="h-7 w-56 text-xs"
-                  placeholder="留空则使用所选中转默认模型"
-                  value={currentOverride?.modelOverride ?? ''}
-                  onChange={(e) =>
-                    saveOverride(mode, {
-                      profileId: activeProfileId,
-                      modelOverride: e.target.value
-                    })
-                  }
-                />
-              </div>
+        {(mode === 'official-fallback' || mode === 'relay') && sortedProfiles.length === 0 ? (
+          <p className="text-[11px] text-status-warning-text ">
+            {t(
+              'auto.components.bots.settings.view.BotRelayPolicyGroup.204e79aeb1',
+              '尚未添加启用的中转站，请先在「设置 → AI 提供商账户 → 第三方 API 中转」中添加中转站。'
             )}
-
-            <RelayOptionPills
-              effort={currentOverride?.fallbackEffort}
-              fastMode={currentOverride?.fallbackFastMode}
-              onChangeEffort={(nextEffort) => saveOverride(mode, { fallbackEffort: nextEffort })}
-              onChangeFastMode={(nextFast) => saveOverride(mode, { fallbackFastMode: nextFast })}
-            />
-          </div>
+          </p>
         ) : null}
+
+        <BotRelayProfileControls
+          agentId={bot.agent}
+          mode={mode}
+          sortedProfiles={sortedProfiles}
+          secretsMeta={secretsMeta}
+          activeProfileId={activeProfileId}
+          activeProfile={activeProfile}
+          activeModels={activeModels}
+          currentOverride={currentOverride}
+          fetchingModels={fetchingModels}
+          onSaveOverride={saveOverride}
+          onRefreshModels={refreshModels}
+        />
 
         {warnings.map((w) => (
           <p
             key={w.message}
             className={`rounded px-2 py-1 text-[11px] ${
               w.level === 'warning'
-                ? 'border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                ? 'border border-status-warning-border bg-status-warning-background text-status-warning-text '
                 : 'bg-muted/50 text-muted-foreground'
             }`}
           >

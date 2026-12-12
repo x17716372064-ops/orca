@@ -831,6 +831,20 @@
           "import_theme_one": "Import {{value0}} Theme",
           "import_theme_other": "Import {{value0}} Themes"
         },
+        "accounts": {
+          "relays": {
+            "RelayOptionPills": {
+              "124ba89312": "High",
+              "26c85db03b": "Max",
+              "3a5619e1c2": "⚡ Fast",
+              "80c09848cd": "Low",
+              "a09aea60a0": "XHigh",
+              "ad9ab5782e": "标准",
+              "bed4c62f00": "默认",
+              "ceed5a78e2": "Med"
+            }
+          }
+        },
         "agent-awake-copy": {
           "modeDescriptionDefault": "Choose On, Agent, or Off. Agent mode stays awake while agents are working. Orca also asks this device to stay awake when the lid is closed, subject to its power policy.",
           "modeDescriptionMac": "Choose On, Agent, or Off. Agent mode prevents idle sleep while agents work, so long runs finish with the lid open. Closing the lid still puts this Mac to sleep.",
@@ -1196,6 +1210,12 @@
         }
       },
       "stats": {
+        "RelayUsagePane": {
+          "319e45a225": "30 天",
+          "33bdd3331f": "全部",
+          "5109f16caa": "7 天",
+          "554a46eb21": "今日"
+        },
         "UsageOverviewPane": {
           "sessionCount_one": "{{formatted}} session",
           "sessionCount_other": "{{formatted}} sessions"

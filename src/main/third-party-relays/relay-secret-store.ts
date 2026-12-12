@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +10,7 @@ const ENVELOPE_PREFIX = 'orca-relay-v1:'
 
 let activeStore: Store | null = null
 let cachedSecretMap: Record<string, string> = {}
-let cacheLoaded = false
+let preloadPromise: Promise<void> | null = null
 
 export function setThirdPartyRelayStore(store: Store): void {
   activeStore = store
@@ -19,24 +18,17 @@ export function setThirdPartyRelayStore(store: Store): void {
 }
 
 export async function preloadRelaySecretsCache(): Promise<void> {
-  try {
-    cachedSecretMap = await readSecretMap()
-    cacheLoaded = true
-  } catch {
-    cachedSecretMap = {}
-  }
+  preloadPromise ??= readSecretMap()
+    .then((secrets) => {
+      cachedSecretMap = secrets
+    })
+    .catch(() => {
+      cachedSecretMap = {}
+    })
+  await preloadPromise
 }
 
 export function getCachedRelaySecret(profileId: string): string | null {
-  if (!cacheLoaded) {
-    try {
-      const raw = readFileSync(getSecretsFilePath(), 'utf8')
-      cachedSecretMap = decodeSecretMap(raw)
-      cacheLoaded = true
-    } catch {
-      cacheLoaded = true
-    }
-  }
   return cachedSecretMap[profileId] ?? null
 }
 
@@ -80,7 +72,7 @@ function decodeSecretMap(raw: string): Record<string, string> {
   }
 
   try {
-    const parsed = JSON.parse(jsonText) as unknown
+    const parsed: unknown = JSON.parse(jsonText)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return {}
     }
@@ -102,7 +94,8 @@ async function readSecretMap(): Promise<Record<string, string>> {
   try {
     raw = await readFile(filePath, 'utf8')
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
     if (code === 'ENOENT' || code === 'ENOTDIR') {
       return {}
     }
@@ -129,11 +122,11 @@ async function writeSecretMap(map: Record<string, string>): Promise<void> {
 export async function getRelaySecret(profileId: string): Promise<string | null> {
   const map = await readSecretMap()
   cachedSecretMap = map
-  cacheLoaded = true
   return map[profileId] ?? null
 }
 
 export async function setRelaySecret(profileId: string, apiKey: string | null): Promise<void> {
+  await preloadRelaySecretsCache()
   const map = await readSecretMap()
   if (!apiKey || !apiKey.trim()) {
     delete map[profileId]
@@ -141,7 +134,6 @@ export async function setRelaySecret(profileId: string, apiKey: string | null): 
     map[profileId] = apiKey.trim()
   }
   cachedSecretMap = map
-  cacheLoaded = true
   await writeSecretMap(map)
 }
 

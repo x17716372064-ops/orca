@@ -16,7 +16,8 @@ import {
   profileHasModel,
   RELAY_MODEL_PREFIX,
   stripRelayModelPrefix
-} from './relay-resolver-helpers'
+} from './relay-resolution'
+import { isProtocolCompatibleForAgent, isRelayAutoFallbackSupported } from './relay-foolproof'
 
 export {
   encodeRelayModelId,
@@ -51,9 +52,11 @@ function buildMatchedResolution(
     argsOverride?: string[]
   },
   selectedModel: string | null | undefined,
-  reason: string
+  reason: string,
+  agentId: string
 ): ResolvedRelayConfig {
-  const autoFallbackToRelay = Boolean(entry.autoFallbackToRelay)
+  const autoFallbackToRelay =
+    isRelayAutoFallbackSupported(agentId) && Boolean(entry.autoFallbackToRelay)
   const fallbackProfileId =
     entry.fallbackProfileId && profiles.some((p) => p.id === entry.fallbackProfileId)
       ? entry.fallbackProfileId
@@ -194,17 +197,6 @@ export function resolveRelayConfigForLaunch(
       reason: '全局中转总开关已暂停'
     }
   }
-  if (target.agentId === 'antigravity') {
-    return {
-      source: 'bypass',
-      shouldInject: false,
-      profile: null,
-      envOverrides: {},
-      argsOverride: [],
-      reason: 'Antigravity 使用专有官方通道，跳过第三方中转注入'
-    }
-  }
-
   const candidates = getAgentCandidates(target.agentId)
   const wsOverride = findMatchingOverride(
     config.overrides,
@@ -223,14 +215,17 @@ export function resolveRelayConfigForLaunch(
         reason: `工作区（${wsOverride.scopeLabel}）沿用代理原配置`
       }
     }
-    const profiles = findEnabledProfiles(config.profiles, wsOverride)
+    const profiles = findEnabledProfiles(config.profiles, wsOverride).filter((profile) =>
+      isProtocolCompatibleForAgent(target.agentId, profile.protocol)
+    )
     if (profiles.length > 0) {
       return buildMatchedResolution(
         'workspace',
         profiles,
         wsOverride,
         target.selectedModel,
-        `命中工作区覆盖（${wsOverride.scopeLabel}）`
+        `命中工作区覆盖（${wsOverride.scopeLabel}）`,
+        target.agentId
       )
     }
   }
@@ -271,14 +266,17 @@ export function resolveRelayConfigForLaunch(
         reason: `项目（${projectOverride.scopeLabel}）沿用代理原配置`
       }
     }
-    const profiles = findEnabledProfiles(config.profiles, projectOverride)
+    const profiles = findEnabledProfiles(config.profiles, projectOverride).filter((profile) =>
+      isProtocolCompatibleForAgent(target.agentId, profile.protocol)
+    )
     if (profiles.length > 0) {
       return buildMatchedResolution(
         'project',
         profiles,
         projectOverride,
         target.selectedModel,
-        `命中项目覆盖（${projectOverride.scopeLabel}）`
+        `命中项目覆盖（${projectOverride.scopeLabel}）`,
+        target.agentId
       )
     }
   }
@@ -286,14 +284,17 @@ export function resolveRelayConfigForLaunch(
   for (const candidate of candidates) {
     const binding = config.bindings[candidate]
     if (binding?.enabled) {
-      const profiles = findEnabledProfiles(config.profiles, binding)
+      const profiles = findEnabledProfiles(config.profiles, binding).filter((profile) =>
+        isProtocolCompatibleForAgent(target.agentId, profile.protocol)
+      )
       if (profiles.length > 0) {
         return buildMatchedResolution(
           'global',
           profiles,
           binding,
           target.selectedModel,
-          `命中全局代理配置（${candidate}）`
+          `命中全局代理配置（${candidate}）`,
+          target.agentId
         )
       }
     }
