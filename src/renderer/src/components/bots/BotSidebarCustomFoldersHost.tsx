@@ -16,8 +16,15 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
-import type { BotPreviewFact } from '../../../../shared/bots/bot-collapsed-preview'
+import {
+  botPreviewSignal,
+  type BotPreviewFacts
+} from '../../../../shared/bots/bot-collapsed-preview'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+
+type BotFolderPreviewFact = BotPreviewFacts & {
+  bot: Pick<Bot | BotGroup, 'hostId' | 'id'>
+}
 
 export function useGroupedBotSidebarItems({
   entries,
@@ -28,7 +35,7 @@ export function useGroupedBotSidebarItems({
   entries: readonly BotSidebarEntry<Bot, BotGroup, FolderWorkspace>[]
   searchOpen: boolean
   revealEntryId?: string | null
-  facts: readonly BotPreviewFact[]
+  facts: readonly BotFolderPreviewFact[]
 }): {
   displayItems: GroupedBotDisplayItem<BotSidebarEntry<Bot, BotGroup, FolderWorkspace>>[]
   renderFolderHeader: (
@@ -70,13 +77,12 @@ export function useGroupedBotSidebarItems({
       if (!fact) {
         continue
       }
-      if (fact.needsYou) {
+      const sig = botPreviewSignal(fact)
+      if (sig === 'attention') {
         attentionCount += 1
-      }
-      if (fact.unread) {
+      } else if (sig === 'unread') {
         unreadCount += 1
-      }
-      if (fact.working) {
+      } else if (sig === 'working') {
         workingCount += 1
       }
     }

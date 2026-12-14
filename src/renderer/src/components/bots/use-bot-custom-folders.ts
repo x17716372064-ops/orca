@@ -40,11 +40,11 @@ export function useBotCustomFolders(): {
   moveEntryToFolder: (entryKey: string, targetFolderId: string | null) => void
   moveFolderOrder: (folderId: string, direction: 'up' | 'down') => void
 } {
-  const folders = useAppStore((s) => s.settings.botCustomFolders ?? EMPTY_FOLDERS)
+  const folders = useAppStore((s) => s.settings?.botCustomFolders ?? EMPTY_FOLDERS)
 
   const createFolder = useCallback(
     (input: { name: string; color?: BotCustomFolderColor; entryKeys: string[] }) => {
-      const current = useAppStore.getState().settings.botCustomFolders ?? EMPTY_FOLDERS
+      const current = useAppStore.getState().settings?.botCustomFolders ?? EMPTY_FOLDERS
       const newId = generateFolderId()
       const selected = new Set(input.entryKeys)
       const cleaned = current.map((f) => ({
@@ -73,7 +73,7 @@ export function useBotCustomFolders(): {
       folderId: string,
       patch: Partial<Pick<BotCustomFolder, 'name' | 'color' | 'entryKeys' | 'collapsed'>>
     ) => {
-      const current = useAppStore.getState().settings.botCustomFolders ?? EMPTY_FOLDERS
+      const current = useAppStore.getState().settings?.botCustomFolders ?? EMPTY_FOLDERS
       const selected = patch.entryKeys ? new Set(patch.entryKeys) : null
       const next = current.map((f) => {
         if (f.id === folderId) {
@@ -91,7 +91,7 @@ export function useBotCustomFolders(): {
   )
 
   const deleteFolder = useCallback((folderId: string) => {
-    const current = useAppStore.getState().settings.botCustomFolders ?? EMPTY_FOLDERS
+    const current = useAppStore.getState().settings?.botCustomFolders ?? EMPTY_FOLDERS
     const next = current
       .filter((f) => f.id !== folderId)
       .sort((a, b) => a.order - b.order)
@@ -100,19 +100,19 @@ export function useBotCustomFolders(): {
   }, [])
 
   const toggleFolderCollapsed = useCallback((folderId: string) => {
-    const current = useAppStore.getState().settings.botCustomFolders ?? EMPTY_FOLDERS
+    const current = useAppStore.getState().settings?.botCustomFolders ?? EMPTY_FOLDERS
     const next = current.map((f) => (f.id === folderId ? { ...f, collapsed: !f.collapsed } : f))
     void saveBotCustomFolders(next)
   }, [])
 
   const moveEntryToFolder = useCallback((entryKey: string, targetFolderId: string | null) => {
-    const current = useAppStore.getState().settings.botCustomFolders ?? EMPTY_FOLDERS
+    const current = useAppStore.getState().settings?.botCustomFolders ?? EMPTY_FOLDERS
     const next = assignEntryToCustomFolder(current, entryKey, targetFolderId)
     void saveBotCustomFolders(next)
   }, [])
 
   const moveFolderOrder = useCallback((folderId: string, direction: 'up' | 'down') => {
-    const current = useAppStore.getState().settings.botCustomFolders ?? EMPTY_FOLDERS
+    const current = useAppStore.getState().settings?.botCustomFolders ?? EMPTY_FOLDERS
     const next = moveCustomFolderOrder(current, folderId, direction)
     void saveBotCustomFolders(next)
   }, [])
