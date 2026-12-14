@@ -45,6 +45,10 @@ import {
   botPreviewSignal,
   summarizeBotPreview
 } from '../../../../shared/bots/bot-collapsed-preview'
+import {
+  BotSidebarCustomFoldersHost,
+  useGroupedBotSidebarItems
+} from './BotSidebarCustomFoldersHost'
 import { BotSidebarSearchHost } from './BotSidebarSearch'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
@@ -214,6 +218,13 @@ export function SidebarBotsSection({
   })
   const listShown = !collapsed && entries.length > 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
+  const revealEntryId = pendingRenameKey ?? reveal.request?.target.entryKey
+  const { displayItems, renderFolderHeader } = useGroupedBotSidebarItems({
+    entries,
+    searchOpen,
+    revealEntryId,
+    facts
+  })
   const handleRenameFromPreview = useCallback(
     (entryKey: string) => {
       setPendingRenameKey(entryKey)
@@ -341,10 +352,14 @@ export function SidebarBotsSection({
             ) : collapsed ? null : (
               <>
                 <BotSidebarVirtualRows
-                  entries={entries}
+                  entries={displayItems}
                   draggingId={drag.state.draggingGroupId}
-                  revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
-                  renderEntry={(entry, index) => {
+                  revealId={revealEntryId}
+                  renderEntry={(item, index) => {
+                    if (item.kind === 'folder') {
+                      return renderFolderHeader(item)
+                    }
+                    const entry = item.entry
                     const entryDrag: BotSidebarEntryDrag | undefined = draggable
                       ? {
                           index,
@@ -407,6 +422,7 @@ export function SidebarBotsSection({
           onClose={() => setEditingGroup(null)}
         />
       ) : null}
+      <BotSidebarCustomFoldersHost savedEntries={savedEntries} />
     </div>
   )
 }

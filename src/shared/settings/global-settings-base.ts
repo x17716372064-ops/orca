@@ -55,6 +55,7 @@ import type {
 } from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { ThirdPartyRelaysGlobalSettings } from '../third-party-relays/relay-types'
+import type { BotCustomFoldersGlobalSettings } from '../bots/bot-custom-folders'
 
 type DesktopWindowSettings = {
   /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
@@ -117,6 +118,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   FloatingWorkspaceRolloutSettings &
   WorkspaceBoardRolloutSettings &
   ThirdPartyRelaysGlobalSettings &
+  BotCustomFoldersGlobalSettings &
   WslDriveLegacyGitSetting &
   WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting & {

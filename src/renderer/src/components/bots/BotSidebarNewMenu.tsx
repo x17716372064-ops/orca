@@ -1,5 +1,13 @@
 import React from 'react'
-import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import {
+  Bot as BotIcon,
+  Download,
+  FolderPlus,
+  LayoutTemplate,
+  Link2,
+  Plus,
+  Users
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -15,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotShareLink } from './sharing/bot-share-receive-open'
 import { openBotTemplates } from './templates/bot-templates-open'
+import { triggerOpenBotCustomFolderDialog } from './use-bot-custom-folders'
 
 // The + menu's rows only: 28px tall (a 20px line in the item's own 4px padding), roomier than other menus.
 const BOT_MENU_ROW = 'flex min-h-5 items-center gap-2'
@@ -110,6 +119,13 @@ export function BotSidebarNewMenu({
           <span className={BOT_MENU_ROW}>
             <Users className="size-3.5" />
             {t('bots.groups.newGroup', 'New group')}
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => triggerOpenBotCustomFolderDialog({})}>
+          <span className={BOT_MENU_ROW}>
+            <FolderPlus className="size-3.5" />
+            新建收纳分组…
           </span>
         </DropdownMenuItem>
       </DropdownMenuContent>

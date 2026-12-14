@@ -28,6 +28,8 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
+import { BotMoveToFolderMenuSub } from './BotMoveToFolderMenuSub'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useDeleteBot } from './use-delete-bot'
 
 export function BotSidebarRowMenuContent({
@@ -101,6 +103,8 @@ export function BotRowMenuItems({
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>
+      <ContextMenuSeparator />
+      <BotMoveToFolderMenuSub entryKey={botSidebarEntryKey(bot)} />
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => window.api.ui.writeClipboardText(home.folderPath)}>
         <Copy className="size-3.5" />
