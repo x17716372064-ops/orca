@@ -1,13 +1,12 @@
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchProvider
 } from '../../../../shared/settings/host-owned-settings'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
-import { liveProviderAccountHomes } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-switch'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type {
   AccountSwitchSettings,
   AccountSwitchStatePatch
@@ -17,6 +16,7 @@ import type {
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
+import { createOtherSavedAccountCheck } from '../../../providers/accounts/other-saved-account'
 import type { AntigravityAccountSelectResult } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
@@ -34,6 +34,10 @@ import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/automatic-terminal-adapters'
+import { createManagedDataSwitchAdapter } from '../../../managed-data-accounts/automatic-managed-data-account-switch'
+import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
+import { onProfileSignIn } from '../../../managed-data-accounts/profile-sign-in-marks'
+import type { ManagedDataAccountProvider } from '../../../../shared/agent-accounts/managed-account-types'
 import {
   createCodexAutomaticTerminalAdapter,
   type CodexAutomaticTerminalRuntime
@@ -42,6 +46,7 @@ import {
 export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
   isAgyHost: () => boolean
+  isAgyHostReady?: () => Promise<boolean>
   stateKey: (provider: AutomaticAccountSwitchProvider, now: number, extra?: string) => string
   launchAccountId?: (record: AgentSessionRecord) => string | undefined
   hostAccountSelection: (
@@ -86,6 +91,7 @@ export function createHostAutomaticSwitchAdapters(
     label: string
   ): AutomaticSwitchAdapter => {
     const terminal = provider === 'claude' ? claudeTerminal : codexTerminal
+    const otherSavedAccount = createOtherSavedAccountCheck(provider)
     let inFlightSwitch: Promise<void> | null = null
     return {
       provider,
@@ -102,11 +108,12 @@ export function createHostAutomaticSwitchAdapters(
       },
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => deps.stateKey(provider, now),
+      hasOtherAccount: () => otherSavedAccount(deps.settings()),
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
       switch: async (input) => {
         if (inFlightSwitch) {
-          await inFlightSwitch
+          await withTimeoutResult(inFlightSwitch, 15_000)
           return
         }
         const selection = deps.hostAccountSelection(provider)
@@ -142,8 +149,6 @@ export function createHostAutomaticSwitchAdapters(
                     store.updateSettings?.(patch)
                   },
                   rateLimits: deps.usageRateLimits(),
-                  liveAccountHomes: () =>
-                    liveProviderAccountHomes(getStructuredAgentSessionHost(), provider),
                   markSignedOut: (id, signedOutAt) =>
                     selection.markAccountSignedOut(id, signedOutAt),
                   now: Date.now,
@@ -165,13 +170,11 @@ export function createHostAutomaticSwitchAdapters(
                   },
                   canPrepare: selection.accountMutationIdle,
                   select: async (id, beforeCommit) => {
-                    const fromAccountId = terminal?.hostAccount()
                     const moved = await selection.selectHostAccountIfIdle(id, beforeCommit)
                     if (moved?.activeAccountId === id && terminal) {
                       if (provider === 'claude') {
                         deps.onAutomaticClaudeAccountSelected()
                       }
-                      void paneMover.moveAfterSwitch(provider, terminal, fromAccountId)
                     }
                     return moved
                   }
@@ -200,7 +203,11 @@ export function createHostAutomaticSwitchAdapters(
     terminal: agyTerminal,
     switch: async (input) => {
       const store = deps.requireStore()
-      if (!deps.isAgyHost() || !store.flushPendingOrThrowAsync || !store.updateSettings) {
+      if (
+        !(await (deps.isAgyHostReady ? deps.isAgyHostReady() : deps.isAgyHost())) ||
+        !store.flushPendingOrThrowAsync ||
+        !store.updateSettings
+      ) {
         return
       }
       const rateLimits = deps.usageRateLimits()
@@ -238,9 +245,34 @@ export function createHostAutomaticSwitchAdapters(
     }
   }
 
-  return new Map(
-    [managedAdapter('claude', 'Claude'), managedAdapter('codex', 'Codex'), antigravityAdapter].map(
-      (adapter) => [adapter.provider, adapter]
-    )
-  )
+  const dataAdapter = (provider: ManagedDataAccountProvider, label: string) =>
+    createManagedDataSwitchAdapter(provider, label, {
+      settings: deps.settings,
+      saveState: (patch) => deps.requireStore().updateSettings?.(patch),
+      service: getManagedDataAccountService,
+      stateKey: (now, extra) => deps.stateKey(provider, now, extra),
+      now: Date.now
+    })
+
+  // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both.
+  const openCode = dataAdapter('opencode', 'OpenCode')
+  const devin = dataAdapter('devin', 'Devin')
+  onProfileSignIn((provider, id, signedIn) => {
+    const adapter = provider === 'opencode' ? openCode : devin
+    if (signedIn) {
+      adapter.signedIn(id)
+    } else {
+      void adapter.hopAfterSignOut(id).catch(() => {})
+    }
+  })
+  return new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+    ...[
+      managedAdapter('claude', 'Claude'),
+      managedAdapter('codex', 'Codex'),
+      antigravityAdapter
+    ].map((adapter) => [adapter.provider, adapter] as const),
+    ['opencode', openCode],
+    ['opencode2', openCode],
+    ['devin', devin]
+  ])
 }

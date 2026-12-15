@@ -276,3 +276,14 @@ export function aggregateRelayUsageSummary(
     availableAgents: Array.from(agentSet).sort()
   }
 }
+
+export function formatUsageTokens(tokens: number): string {
+  const safe = Math.max(0, tokens)
+  if (safe >= 1_000_000) {
+    return `${(safe / 1_000_000).toFixed(1)}M`
+  }
+  if (safe >= 1_000) {
+    return `${(safe / 1_000).toFixed(1)}k`
+  }
+  return String(Math.round(safe))
+}

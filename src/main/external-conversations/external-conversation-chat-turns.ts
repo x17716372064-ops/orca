@@ -163,7 +163,7 @@ export class ChatTurns {
     const open = this.startedAt.get(paneKey)
     if (lead.state !== 'working') {
       if (this.workers.hasTasks(paneKey)) {
-        void this.workers.check(paneKey, 'poll')
+        void this.workers.check(paneKey, 'tasks')
       }
       return
     }
@@ -324,9 +324,8 @@ export class ChatTurns {
       // Owner words steered in and posted to the thread go before the answer.
       ;(mirrored ? mirrored.release : this.deps.emit)({
         ...ended,
-        turnId: originEnd.turnId,
         ...end.turnFor(turn),
-        origin: reported ? 'delivery' : origin,
+        ...originEnd.endFields,
         ...(words ? { lastAssistantMessage: words } : {}),
         ...turnFailure(end, turn),
         ...(workLinks.length > 0 ? { links: workLinks } : {})

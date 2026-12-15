@@ -32,6 +32,7 @@ export function BotSidebarNewMenu({
   open,
   onOpenChange,
   canCreateGroup,
+  hideNewGroupWhenUnavailable = false,
   onNewBot,
   onImport,
   onNewGroup
@@ -39,6 +40,7 @@ export function BotSidebarNewMenu({
   open: boolean
   onOpenChange: (open: boolean) => void
   canCreateGroup: boolean
+  hideNewGroupWhenUnavailable?: boolean
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
@@ -115,12 +117,14 @@ export function BotSidebarNewMenu({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         {/* A group needs two bots to talk to each other. */}
-        <DropdownMenuItem disabled={!canCreateGroup} onSelect={onNewGroup}>
-          <span className={BOT_MENU_ROW}>
-            <Users className="size-3.5" />
-            {t('bots.groups.newGroup', 'New group')}
-          </span>
-        </DropdownMenuItem>
+        {hideNewGroupWhenUnavailable && !canCreateGroup ? null : (
+          <DropdownMenuItem disabled={!canCreateGroup} onSelect={onNewGroup}>
+            <span className={BOT_MENU_ROW}>
+              <Users className="size-3.5" />
+              {t('bots.groups.newGroup', 'New group')}
+            </span>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => triggerOpenBotCustomFolderDialog({})}>
           <span className={BOT_MENU_ROW}>

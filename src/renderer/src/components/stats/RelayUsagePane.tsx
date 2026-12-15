@@ -7,7 +7,8 @@ import type {
   RelayUsagePeriod,
   RelayUsageSummary
 } from '../../../../shared/third-party-relays/relay-usage-types'
-import { formatUsageCost, formatUsageTokens } from './usage-overview-model'
+import { formatUsageCost } from './usage-overview-model'
+import { formatUsageTokens } from '../../../../shared/third-party-relays/relay-usage-aggregator'
 import { useTranslate } from '@/i18n/use-translate'
 
 const PERIOD_OPTIONS: readonly {

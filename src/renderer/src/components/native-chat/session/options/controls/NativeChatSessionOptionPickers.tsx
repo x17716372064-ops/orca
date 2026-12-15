@@ -84,6 +84,7 @@ function withPendingValue(
 
 function SessionOptionPopover(props: {
   demandModelCatalog?: () => void
+  checkCliUpdate?: () => void
   cliUpdate?: SessionOptionsCliUpdate
   relayContext?: SessionOptionsSurface['relayContext']
   model: SessionOptionDescriptor
@@ -99,7 +100,7 @@ function SessionOptionPopover(props: {
   defaultOpen?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { model, options, pendingIds, demandModelCatalog } = props
+  const { model, options, pendingIds, demandModelCatalog, checkCliUpdate } = props
   // Until released, the pill and picker stay as they were before switching: no agent icon or tabs.
   const harnessSwitch = isAgentSessionProviderSwitchReleased() ? props.harnessSwitch : null
   const canOpen =
@@ -126,9 +127,13 @@ function SessionOptionPopover(props: {
   useEffect(() => {
     if (open && !wasOpen.current) {
       demandModelCatalog?.()
+      // The agent switcher asks for the agent it shows, which a kept pick makes another one.
+      if (!harnessSwitch) {
+        checkCliUpdate?.()
+      }
     }
     wasOpen.current = open
-  }, [open, demandModelCatalog])
+  }, [open, demandModelCatalog, checkCliUpdate, harnessSwitch])
   const focusReturn = useNativeChatPickerFocusReturn(props.focusComposer)
   const set = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
     if (pendingIds.has(descriptor.id)) {
@@ -146,11 +151,9 @@ function SessionOptionPopover(props: {
   const relayModels = useRelaySessionModelChoices(model, props.relayContext, set)
   const modelTitle = t('components.native-chat.composer.model', 'Model')
   const liveModelLabel =
-    relayModels.choices.find((c) => c.value === relayModels.currentValue)?.label ??
-    nativeChatModelPillLabel(model, say)
+    relayModels.choices.find((c) => c.value === relayModels.currentValue)?.label ?? nativeChatModelPillLabel(model, say)
   const effort = options.find((option) => option.id === 'effort')
-  const effortChoice =
-    effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
+  const effortChoice = effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
   const queuedSwitch = harnessSwitch?.queuedSwitch ?? null
@@ -302,6 +305,7 @@ function SessionOptionPopover(props: {
               options={options}
               pendingIds={pendingIds}
               cliUpdate={props.cliUpdate}
+              onActiveCliUpdated={demandModelCatalog}
               onSetOption={set}
               onClose={() => setOpen(false)}
               onNotePick={focusReturn.notePick}
@@ -391,6 +395,7 @@ function NativeChatSessionOptionPickersInner({
     <div className="flex min-w-0 items-center text-chat-foreground-faint">
       <SessionOptionPopover
         demandModelCatalog={surface.demandModelCatalog}
+        checkCliUpdate={surface.checkCliUpdate}
         cliUpdate={surface.cliUpdate}
         relayContext={surface.relayContext}
         model={model}

@@ -1,4 +1,5 @@
-import { formatUsageCost, formatUsageTokens } from '@/components/stats/usage-overview-model'
+import { formatUsageCost } from '@/components/stats/usage-overview-model'
+import { formatUsageTokens } from '../../../../../shared/third-party-relays/relay-usage-aggregator'
 import type { NativeChatContextUsageSummary } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { LiveTurnMetricSnapshot } from '../../../../../shared/third-party-relays/relay-usage-types'
 import { translate } from '@/i18n/i18n'

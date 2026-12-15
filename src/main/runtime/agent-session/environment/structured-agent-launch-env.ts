@@ -39,6 +39,18 @@ function configuredProxyEnvUnder(
   )
 }
 
+/** Keep pushed CODEX_HOME only on Codex's own overlay; other chats get it at spawn composition. */
+export function scopeHostAccountLaunchEnv(
+  agent: string,
+  accountEnv: Readonly<Record<string, string>>
+): Readonly<Record<string, string>> {
+  if (agent === 'codex' || !Object.hasOwn(accountEnv, 'CODEX_HOME')) {
+    return accountEnv
+  }
+  const { CODEX_HOME: _omitted, ...scoped } = accountEnv
+  return scoped
+}
+
 /** The settings overlay with the host's account overlay for `agent` on top: the configured proxy, as
  * terminals get it, under the agent's own env and account. */
 export function structuredAgentLaunchEnv(
@@ -51,6 +63,7 @@ export function structuredAgentLaunchEnv(
   sessionId?: string | null
 ): Record<string, string> {
   const agentEnv = isTuiAgent(agent) ? resolveTuiAgentLaunchEnv(agent, settings) : {}
+  const scopedAccountEnv = scopeHostAccountLaunchEnv(agent, accountEnv)
   const normalizedWorkspaceId = workspaceId?.startsWith('id:')
     ? workspaceId.slice(3)
     : (workspaceId ?? null)
@@ -182,11 +195,11 @@ export function structuredAgentLaunchEnv(
   }
   const baseEnv = overlayEnvironmentVariables(
     overlayEnvironmentVariables(
-      configuredProxyEnvUnder(settings, [agentEnv, accountEnv, relayEnv]),
+      configuredProxyEnvUnder(settings, [agentEnv, scopedAccountEnv, relayEnv]),
       agentEnv,
       platform
     ),
-    accountEnv,
+    scopedAccountEnv,
     platform
   )
   return Object.keys(relayEnv).length > 0

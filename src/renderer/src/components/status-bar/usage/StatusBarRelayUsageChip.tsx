@@ -6,7 +6,8 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Badge } from '@/components/ui/badge'
-import { formatUsageCost, formatUsageTokens } from '@/components/stats/usage-overview-model'
+import { formatUsageCost } from '@/components/stats/usage-overview-model'
+import { formatUsageTokens } from '../../../../../shared/third-party-relays/relay-usage-aggregator'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { toast } from 'sonner'
 import type { RelayUsageSummary } from '../../../../../shared/third-party-relays/relay-usage-types'

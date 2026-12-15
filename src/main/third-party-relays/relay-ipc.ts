@@ -1,7 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import type { RelayProbeInput } from '../../shared/third-party-relays/relay-types'
 import type { RelayUsageFilter } from '../../shared/third-party-relays/relay-usage-types'
-import { isTrustedUIRenderer } from '../ipc/ui'
+import { isFullTrustUIRenderer } from '../ipc/ui'
 import { probeRelayModels, testRelayConnection } from './relay-probe'
 import {
   getRelaySecret,
@@ -45,7 +45,7 @@ export function registerThirdPartyRelayHandlers(): void {
   })
 
   ipcMain.handle('relays:get-secrets-meta', async (event, profileIds: string[]) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+    if (!isFullTrustUIRenderer(event.sender)) {
       return {}
     }
     if (!Array.isArray(profileIds)) {
@@ -57,7 +57,7 @@ export function registerThirdPartyRelayHandlers(): void {
   ipcMain.handle(
     'relays:set-secret',
     async (event, payload: { profileId: string; apiKey: string | null }) => {
-      if (!isTrustedUIRenderer(event.sender)) {
+      if (!isFullTrustUIRenderer(event.sender)) {
         return { ok: false }
       }
       if (!payload || typeof payload.profileId !== 'string' || !payload.profileId.trim()) {
@@ -69,7 +69,7 @@ export function registerThirdPartyRelayHandlers(): void {
   )
 
   ipcMain.handle('relays:test-connection', async (event, input: RelayProbeInput) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+    if (!isFullTrustUIRenderer(event.sender)) {
       return { ok: false, latencyMs: 0, message: 'Untrusted caller', testedAt: Date.now() }
     }
     const apiKey = await resolveProbeApiKey(input)
@@ -82,7 +82,7 @@ export function registerThirdPartyRelayHandlers(): void {
   })
 
   ipcMain.handle('relays:fetch-models', async (event, input: RelayProbeInput) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+    if (!isFullTrustUIRenderer(event.sender)) {
       return { ok: false, latencyMs: 0, models: [], message: 'Untrusted caller' }
     }
     const apiKey = await resolveProbeApiKey(input)
@@ -95,28 +95,28 @@ export function registerThirdPartyRelayHandlers(): void {
   })
 
   ipcMain.handle('relays:get-usage-summary', async (event, filter?: RelayUsageFilter) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+    if (!isFullTrustUIRenderer(event.sender)) {
       return getRelayUsageSummary({ period: 'today' })
     }
     return getRelayUsageSummary(filter)
   })
 
   ipcMain.handle('relays:get-turn-live-metric', async (event, turnId: string) => {
-    if (!isTrustedUIRenderer(event.sender) || !turnId) {
+    if (!isFullTrustUIRenderer(event.sender) || !turnId) {
       return null
     }
     return getTurnLiveMetric(turnId)
   })
 
   ipcMain.handle('relays:get-session-live-metrics', async (event, sessionId: string) => {
-    if (!isTrustedUIRenderer(event.sender) || !sessionId) {
+    if (!isFullTrustUIRenderer(event.sender) || !sessionId) {
       return { sessionId: sessionId || '', latest: null, turns: {} }
     }
     return getSessionLiveMetrics(sessionId)
   })
 
   ipcMain.handle('relays:clear-usage-stats', async (event) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+    if (!isFullTrustUIRenderer(event.sender)) {
       return { ok: false }
     }
     await clearRelayUsageStats()
@@ -126,7 +126,7 @@ export function registerThirdPartyRelayHandlers(): void {
   ipcMain.handle(
     'relays:set-session-route',
     async (event, payload: { sessionId: string; profileId: string | null; modelId: string }) => {
-      if (!isTrustedUIRenderer(event.sender) || !payload?.sessionId) {
+      if (!isFullTrustUIRenderer(event.sender) || !payload?.sessionId) {
         return { ok: false, gatewayUpdated: false }
       }
       const profiles = getThirdPartyRelayStore()?.getSettings().thirdPartyRelays?.profiles ?? []
@@ -144,7 +144,7 @@ export function registerThirdPartyRelayHandlers(): void {
   )
 
   ipcMain.handle('relays:get-session-route', async (event, sessionId: string) => {
-    if (!isTrustedUIRenderer(event.sender) || !sessionId) {
+    if (!isFullTrustUIRenderer(event.sender) || !sessionId) {
       return null
     }
     const route = getGatewaySessionRoute(sessionId)
@@ -162,7 +162,7 @@ export function registerThirdPartyRelayHandlers(): void {
   })
 
   ipcMain.handle('relays:get-failover-status', async (event) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+    if (!isFullTrustUIRenderer(event.sender)) {
       return { cooldowns: [], sessionFailovers: [] }
     }
     const profiles = getThirdPartyRelayStore()?.getSettings().thirdPartyRelays?.profiles ?? []
@@ -179,7 +179,7 @@ export function registerThirdPartyRelayHandlers(): void {
   })
 
   ipcMain.handle('relays:clear-official-cooldown', async (event, protocol?: GatewayProtocol) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+    if (!isFullTrustUIRenderer(event.sender)) {
       return { ok: false }
     }
     if (protocol) {
