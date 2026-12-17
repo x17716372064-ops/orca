@@ -132,10 +132,17 @@ export function nativeChatSessionChoiceLabel(
     return say(id)
   }
   if (
-    choice.value.startsWith('orca-relay:') &&
-    (choice.label.startsWith('orca-relay:') || choice.label.startsWith('Orca Relay:'))
+    choice.value.toLowerCase().startsWith('orca-relay:') &&
+    (choice.label.toLowerCase().startsWith('orca-relay:') ||
+      choice.label.toLowerCase().startsWith('orca relay:'))
   ) {
     return stripRelayModelPrefix(choice.value)
+  }
+  if (
+    choice.label.toLowerCase().startsWith('orca-relay:') ||
+    choice.label.toLowerCase().startsWith('orca relay:')
+  ) {
+    return stripRelayModelPrefix(choice.label)
   }
   return choice.label
 }
@@ -191,16 +198,16 @@ export function nativeChatModelPillLabel(
       ? descriptor.kind.choices.find((entry) => entry.value === descriptor.fallbackModel)
       : undefined
   if (fallback) {
-    return nativeChatSessionChoiceLabel(fallback, say)
+    return stripRelayModelPrefix(nativeChatSessionChoiceLabel(fallback, say))
   }
   // The tooltip names the category; default sources still identify a model, while unknown sources do not.
   const choice = descriptor.valueSource === 'unknown' ? null : selectedNativeChatChoice(descriptor)
   if (choice) {
-    return nativeChatSessionChoiceLabel(choice, say)
+    return stripRelayModelPrefix(nativeChatSessionChoiceLabel(choice, say))
   }
-  return descriptor.kind.type === 'select'
-    ? (descriptor.kind.placeholder ?? say('model'))
-    : say('model')
+  const fallbackLabel =
+    descriptor.kind.type === 'select' ? (descriptor.kind.placeholder ?? say('model')) : say('model')
+  return stripRelayModelPrefix(fallbackLabel)
 }
 
 export function nativeChatOptionsPillTitle(

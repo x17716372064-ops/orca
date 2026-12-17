@@ -1,4 +1,5 @@
 import type { AgentSessionOptionChoice } from '../../../../shared/agent-session/agent-session-wire'
+import { filterCodexPlusPollutedModels } from '../../../../shared/third-party-relays/relay-codex-sanitizer'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { effectiveServiceTier } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
@@ -149,7 +150,10 @@ export async function listCodexModelPages(
       break
     }
   }
-  return { models, complete: complete && cursor === null }
+  return {
+    models: filterCodexPlusPollutedModels(models),
+    complete: complete && cursor === null
+  }
 }
 
 export async function fetchCodexModelCatalogListing(input: {

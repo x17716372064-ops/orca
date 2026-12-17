@@ -6,18 +6,16 @@ export function encodeRelayModelId(profileId: string, modelId: string): string {
   return `${RELAY_MODEL_PREFIX}${profileId}:${modelId.trim()}`
 }
 
+const RELAY_PREFIX_MATCH = /^(?:orca-relay|orca relay):([^:]+):(.*)$/i
+
 export function parseRelayModelId(value: string): { profileId: string; modelId: string } | null {
   const trimmed = value.trim()
-  if (!trimmed.startsWith(RELAY_MODEL_PREFIX)) {
+  const match = RELAY_PREFIX_MATCH.exec(trimmed)
+  if (!match) {
     return null
   }
-  const rest = trimmed.slice(RELAY_MODEL_PREFIX.length)
-  const sep = rest.indexOf(':')
-  if (sep <= 0) {
-    return null
-  }
-  const profileId = rest.slice(0, sep).trim()
-  const modelId = rest.slice(sep + 1).trim()
+  const profileId = match[1]!.trim()
+  const modelId = match[2]!.trim()
   return profileId && modelId ? { profileId, modelId } : null
 }
 

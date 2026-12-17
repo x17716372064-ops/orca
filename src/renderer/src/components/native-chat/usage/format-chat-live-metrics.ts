@@ -1,5 +1,9 @@
 import { formatUsageCost } from '@/components/stats/usage-overview-model'
 import { formatUsageTokens } from '../../../../../shared/third-party-relays/relay-usage-aggregator'
+import {
+  parseRelayModelId,
+  stripRelayModelPrefix
+} from '../../../../../shared/third-party-relays/relay-resolver'
 import type { NativeChatContextUsageSummary } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { LiveTurnMetricSnapshot } from '../../../../../shared/third-party-relays/relay-usage-types'
 import { translate } from '@/i18n/i18n'
@@ -28,6 +32,7 @@ export function formatLiveMetricSegments(args: {
   snapshot: LiveTurnMetricSnapshot | null
   contextUsage?: NativeChatContextUsageSummary | null
   fallbackModel?: string | null
+  profiles?: readonly { id: string; name: string }[]
   isWorking?: boolean
 }): {
   sourceTag: string | null
@@ -37,13 +42,18 @@ export function formatLiveMetricSegments(args: {
   cacheText: string | null
   tooltipLines: { label: string; value: string }[]
 } | null {
-  const { snapshot, contextUsage, fallbackModel, isWorking } = args
-  const modelText =
-    snapshot?.model && snapshot.model !== 'default'
-      ? snapshot.model
-      : fallbackModel?.trim() || snapshot?.model || null
+  const { snapshot, contextUsage, fallbackModel, profiles, isWorking } = args
+  const rawSnapshotModel = snapshot?.model && snapshot.model !== 'default' ? snapshot.model : null
+  const rawFallbackModel = fallbackModel?.trim() || null
+  const parsedFallback = rawFallbackModel ? parseRelayModelId(rawFallbackModel) : null
+  const rawModelText = rawSnapshotModel ?? rawFallbackModel ?? snapshot?.model ?? null
+  const modelText = rawModelText ? stripRelayModelPrefix(rawModelText) : null
 
-  const sourceTag = snapshot ? formatLiveMetricSourceTag(snapshot) : null
+  let sourceTag = snapshot ? formatLiveMetricSourceTag(snapshot) : null
+  if (!sourceTag && parsedFallback) {
+    const matchedProfile = profiles?.find((p) => p.id === parsedFallback.profileId)
+    sourceTag = matchedProfile?.name ?? '中转'
+  }
 
   const speedText =
     snapshot && snapshot.outputTps > 0

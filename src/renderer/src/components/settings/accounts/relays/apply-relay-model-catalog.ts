@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentSessionModelCatalogResult } from '../../../../../../shared/agent-session/agent-session-wire'
 import type {
   SessionOptionDescriptor,
@@ -114,6 +115,14 @@ export function withThirdPartyRelaySessionChoices(
   }
 
   const existingIds = new Set(choices.map((c) => c.value))
+  const sanitizedChoices = choices.map((c) => {
+    const parsed = parseRelayModelId(c.value) ?? parseRelayModelId(c.label)
+    if (!parsed) {
+      return c
+    }
+    const profileName = relayConfig.profiles.find((p) => p.id === parsed.profileId)?.name
+    return { ...c, label: profileName ? `${parsed.modelId} · ${profileName}` : parsed.modelId }
+  })
   const relayChoices: SessionOptionSelectChoice[] = relayItems
     .filter((entry) => !existingIds.has(entry.encodedId))
     .map((entry) => ({
@@ -127,8 +136,8 @@ export function withThirdPartyRelaySessionChoices(
     }))
 
   return resolved.coexistWithOfficial
-    ? [...choices, ...relayChoices]
-    : [...relayChoices, ...choices]
+    ? [...sanitizedChoices, ...relayChoices]
+    : [...relayChoices, ...sanitizedChoices]
 }
 
 export function deriveRelayAgentIds(config: ThirdPartyRelayConfig): string[] {
@@ -187,7 +196,7 @@ export function useRelaySessionModelChoices(
   relayContext: { sessionId?: string; agent: string; worktree?: string | null } | undefined,
   onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
 ) {
-  const thirdPartyRelays = useAppStore((s) => s.settings?.thirdPartyRelays)
+  const thirdPartyRelays = useAppStoreKey('settings', (s) => s?.thirdPartyRelays)
   const [pickedRelayModel, setPickedRelayModel] = useState<string | null>(null)
   useEffect(() => {
     const sessionId = relayContext?.sessionId

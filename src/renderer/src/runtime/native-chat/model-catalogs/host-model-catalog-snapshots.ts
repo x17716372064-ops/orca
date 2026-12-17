@@ -8,6 +8,7 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '../requests/structured-agent-session-call'
 import { structuredAgentSessionHostKey } from '../host-capabilities/structured-agent-session-host-capability'
+import { filterCodexPlusPollutedModels } from '../../../../../shared/third-party-relays/relay-codex-sanitizer'
 import { withThirdPartyRelayModels } from '@/components/settings/accounts/relays/apply-relay-model-catalog'
 
 // Per host and agent; absence or an account-setting change drops them.
@@ -32,7 +33,11 @@ export function readHostModelCatalogSnapshot(
     snapshots.get(snapshotKey(structuredAgentSessionHostKey(target), agent)),
     launch
   )
-  return withThirdPartyRelayModels(base, agent, launch.worktree)
+  const sanitized =
+    agent === 'codex' && base?.models
+      ? { ...base, models: filterCodexPlusPollutedModels(base.models) }
+      : base
+  return withThirdPartyRelayModels(sanitized, agent, launch.worktree)
 }
 
 /** Keeps a host answer for the account a new chat pins; `worktree` null for a session-less read. */
@@ -43,7 +48,11 @@ export function recordHostModelCatalogSnapshot(
   catalog: AgentSessionModelCatalogResult
 ): void {
   const key = snapshotKey(structuredAgentSessionHostKey(target), agent)
-  const next = withHostModelCatalogAnswer(snapshots.get(key), worktree, catalog)
+  const sanitizedCatalog =
+    agent === 'codex' && catalog.models
+      ? { ...catalog, models: filterCodexPlusPollutedModels(catalog.models) }
+      : catalog
+  const next = withHostModelCatalogAnswer(snapshots.get(key), worktree, sanitizedCatalog)
   if (worktree !== null && next !== snapshots.get(key) && next?.byWorktree.has(worktree)) {
     chatAnswers.set(key, (chatAnswers.get(key) ?? 0) + 1)
   }

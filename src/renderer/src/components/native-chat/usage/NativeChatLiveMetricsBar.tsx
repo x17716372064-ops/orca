@@ -1,5 +1,6 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentSessionTokenUsage } from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import type { NativeChatContextUsageSummary } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
@@ -102,6 +103,7 @@ export function NativeChatComposerLiveMetricsBar({
   isWorking?: boolean
   contextUsage?: NativeChatContextUsageSummary | null
 }): React.JSX.Element | null {
+  const profiles = useAppStoreKey('settings', (s) => s?.thirdPartyRelays?.profiles)
   const modelOpt = sessionOptionsSnapshot?.find((o) => o.id === 'model')
   const fallbackModel =
     modelOpt?.kind.type === 'select'
@@ -117,6 +119,7 @@ export function NativeChatComposerLiveMetricsBar({
     snapshot,
     contextUsage,
     fallbackModel,
+    profiles,
     isWorking
   })
   if (!segments) {

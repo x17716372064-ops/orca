@@ -117,103 +117,109 @@ export function BotRelayProfileControls({
             </Select>
           </div>
 
-          {mode === 'official-fallback' ? (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">
-                {translate(
-                  'auto.components.bots.settings.view.BotRelayPolicyGroup.45cbdfcb40',
-                  '兜底模型'
-                )}
-              </span>
-              <div className="flex w-56 items-center gap-1">
-                {activeModels.length > 0 ? (
-                  <Select
-                    value={
-                      currentOverride?.fallbackModel &&
-                      activeModels.includes(currentOverride.fallbackModel)
-                        ? currentOverride.fallbackModel
-                        : AUTO_MATCH_MODEL_VALUE
-                    }
-                    onValueChange={(val) =>
-                      onSaveOverride(mode, {
-                        fallbackModel: val === AUTO_MATCH_MODEL_VALUE ? null : val
-                      })
-                    }
-                  >
-                    <SelectTrigger className="h-7 flex-1">
-                      <SelectValue
-                        placeholder={translate(
-                          'auto.components.bots.settings.view.BotRelayPolicyGroup.5ee11813d9',
-                          '自动匹配同官方模型'
-                        )}
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={AUTO_MATCH_MODEL_VALUE}>
-                        {translate(
-                          'auto.components.bots.settings.view.BotRelayPolicyGroup.1b1321ee76',
-                          '自动匹配同官方模型（默认）'
-                        )}
-                      </SelectItem>
-                      {activeModels.map((m) => (
-                        <SelectItem key={m} value={m}>
-                          {m}
+          {(() => {
+            const isFallback = mode === 'official-fallback'
+            const currentModel = isFallback
+              ? (currentOverride?.fallbackModel ?? '')
+              : (currentOverride?.modelOverride ?? '')
+            const selectOptions =
+              currentModel && !activeModels.includes(currentModel)
+                ? [currentModel, ...activeModels]
+                : activeModels
+            const saveModel = (nextModel: string | null) => {
+              if (isFallback) {
+                onSaveOverride(mode, { fallbackModel: nextModel })
+              } else {
+                onSaveOverride(mode, {
+                  profileId: activeProfileId,
+                  modelOverride: nextModel ?? ''
+                })
+              }
+            }
+            return (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">
+                  {isFallback
+                    ? translate(
+                        'auto.components.bots.settings.view.BotRelayPolicyGroup.45cbdfcb40',
+                        '兜底模型'
+                      )
+                    : translate(
+                        'auto.components.bots.settings.view.BotRelayPolicyGroup.87ad1003bb',
+                        '模型覆盖（可选）'
+                      )}
+                </span>
+                <div className="flex w-56 items-center gap-1">
+                  {selectOptions.length > 0 ? (
+                    <Select
+                      value={currentModel || AUTO_MATCH_MODEL_VALUE}
+                      onValueChange={(val) =>
+                        saveModel(val === AUTO_MATCH_MODEL_VALUE ? null : val)
+                      }
+                    >
+                      <SelectTrigger className="h-7 flex-1">
+                        <SelectValue
+                          placeholder={
+                            isFallback
+                              ? translate(
+                                  'auto.components.bots.settings.view.BotRelayPolicyGroup.5ee11813d9',
+                                  '自动匹配同官方模型'
+                                )
+                              : translate(
+                                  'auto.components.bots.settings.view.BotRelayPolicyGroup.946090de54',
+                                  '留空则使用所选中转默认模型'
+                                )
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={AUTO_MATCH_MODEL_VALUE}>
+                          {isFallback
+                            ? translate(
+                                'auto.components.bots.settings.view.BotRelayPolicyGroup.1b1321ee76',
+                                '自动匹配同官方模型（默认）'
+                              )
+                            : '使用所选中转默认模型'}
                         </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <Input
-                    className="h-7 flex-1"
-                    placeholder={translate(
-                      'auto.components.bots.settings.view.BotRelayPolicyGroup.f8ad420b4b',
-                      '留空自动匹配'
-                    )}
-                    value={currentOverride?.fallbackModel ?? ''}
-                    onChange={(e) =>
-                      onSaveOverride(mode, { fallbackModel: e.target.value.trim() || null })
-                    }
-                  />
-                )}
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="outline"
-                  disabled={fetchingModels || !activeProfile}
-                  title={translate(
-                    'auto.components.bots.settings.view.BotRelayPolicyGroup.49b7a79320',
-                    '刷新该中转站模型列表'
+                        {selectOptions.map((m) => (
+                          <SelectItem key={m} value={m}>
+                            {m}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <Input
+                      className="h-7 flex-1"
+                      placeholder={
+                        isFallback
+                          ? translate(
+                              'auto.components.bots.settings.view.BotRelayPolicyGroup.f8ad420b4b',
+                              '点击右侧刷新或手填'
+                            )
+                          : '点击右侧刷新获取模型，或手填'
+                      }
+                      value={currentModel}
+                      onChange={(e) => saveModel(e.target.value.trim() || null)}
+                    />
                   )}
-                  onClick={onRefreshModels}
-                >
-                  <RefreshCw className={`size-3 ${fetchingModels ? 'animate-spin' : ''}`} />
-                </Button>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="outline"
+                    disabled={fetchingModels || !activeProfile}
+                    title={translate(
+                      'auto.components.bots.settings.view.BotRelayPolicyGroup.49b7a79320',
+                      '刷新该中转站模型列表'
+                    )}
+                    onClick={onRefreshModels}
+                  >
+                    <RefreshCw className={`size-3 ${fetchingModels ? 'animate-spin' : ''}`} />
+                  </Button>
+                </div>
               </div>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">
-                {translate(
-                  'auto.components.bots.settings.view.BotRelayPolicyGroup.87ad1003bb',
-                  '模型覆盖（可选）'
-                )}
-              </span>
-              <Input
-                className="h-7 w-56"
-                placeholder={translate(
-                  'auto.components.bots.settings.view.BotRelayPolicyGroup.946090de54',
-                  '留空则使用所选中转默认模型'
-                )}
-                value={currentOverride?.modelOverride ?? ''}
-                onChange={(e) =>
-                  onSaveOverride(mode, {
-                    profileId: activeProfileId,
-                    modelOverride: e.target.value
-                  })
-                }
-              />
-            </div>
-          )}
+            )
+          })()}
 
           <RelayOptionPills
             effort={currentOverride?.fallbackEffort}
