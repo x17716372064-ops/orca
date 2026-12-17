@@ -33,8 +33,8 @@ export function readHostModelCatalogSnapshot(
     snapshots.get(snapshotKey(structuredAgentSessionHostKey(target), agent)),
     launch
   )
-  const sanitized =
-    agent === 'codex' && base?.models
+  const sanitized: AgentSessionModelCatalogResult | undefined =
+    agent === 'codex' && base && 'models' in base
       ? { ...base, models: filterCodexPlusPollutedModels(base.models) }
       : base
   return withThirdPartyRelayModels(sanitized, agent, launch.worktree)
@@ -48,8 +48,8 @@ export function recordHostModelCatalogSnapshot(
   catalog: AgentSessionModelCatalogResult
 ): void {
   const key = snapshotKey(structuredAgentSessionHostKey(target), agent)
-  const sanitizedCatalog =
-    agent === 'codex' && catalog.models
+  const sanitizedCatalog: AgentSessionModelCatalogResult =
+    agent === 'codex' && 'models' in catalog
       ? { ...catalog, models: filterCodexPlusPollutedModels(catalog.models) }
       : catalog
   const next = withHostModelCatalogAnswer(snapshots.get(key), worktree, sanitizedCatalog)
