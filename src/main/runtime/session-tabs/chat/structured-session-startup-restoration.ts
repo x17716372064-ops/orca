@@ -11,7 +11,10 @@ export async function restoreStructuredAgentSessionStartup(input: {
   refreshMobileSessionPtyRecords: () => Promise<unknown>
 }): Promise<void> {
   await ensureStructuredAgentSessionHostUnlessRefused(() =>
-    ensureStructuredAgentSessionHostAfterStartupOpen(input.startupOpened, input.ensureHost)
+    ensureStructuredAgentSessionHostAfterStartupOpen(
+      input.startupOpened ? input.startupOpened.then((v) => Boolean(v)) : undefined,
+      input.ensureHost
+    )
   )
   await input.refreshMobileSessionPtyRecords()
   await getStructuredAgentSessionHost()?.reconcileRestartLeases()

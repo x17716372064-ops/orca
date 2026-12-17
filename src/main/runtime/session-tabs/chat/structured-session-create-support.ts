@@ -22,7 +22,8 @@ import type { StructuredAgentCreateSupportOptions } from '../../agent-session/la
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { hasPersistedStructuredAgentSessionStore } from './structured-session-store-presence'
-import { restoreStructuredAgentSessionStartup } from './structured-session-startup-restoration'
+import { ensureStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
+import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-session/installation/structured-agent-session-runtime'
 import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -302,14 +303,15 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   protected async prepareStructuredAgentSessionStartupRestorationOnce(): Promise<void> {
     const startup = this.structuredAgentSessionStartupOpen
     this.structuredAgentSessionStartupOpen = undefined
-    if (!(startup ? startup.persisted : hasPersistedStructuredAgentSessionStore())) {
+    if (!startup && !this.hasPersistedStructuredAgentSessionStore()) {
       return
     }
-    await restoreStructuredAgentSessionStartup({
-      startupOpened: startup?.opened,
-      ensureHost: (request) => this.ensureStructuredAgentSessionHost(request),
-      refreshMobileSessionPtyRecords: () => this.refreshMobileSessionPtyRecords()
-    })
+    // Load durable agent records before reconciling daemon inventory; refused hosts block only structured requests, not app startup.
+    // This startup's refused open is its answer; a later chat request retries the install.
+    const restored = await ensureStructuredAgentSessionHostUnlessRefused(() =>
+      ensureStructuredAgentSessionHostAfterStartupOpen(startup?.opened, (request) => this.ensureStructuredAgentSessionHost(request))
+    )
+    if (restored !== false) { await this.refreshMobileSessionPtyRecords(); await getStructuredAgentSessionHost()?.reconcileRestartLeases() }
   }
 
   protected hasPersistedStructuredAgentSessionStore(): boolean {

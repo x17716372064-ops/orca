@@ -48,6 +48,8 @@ export type NativeChatSessionOptionPickersProps = {
   focusComposer?: () => void
   /** Present on structured chats that can switch harnesses in place. */
   harnessSwitch?: NativeChatHarnessSwitchControl | null
+  /** The chat's agent, whose logo the compact pill shows when no switch picks another. */
+  agent?: string
   /** Fixtures only: open the popover on initial mount. */
   defaultOpen?: boolean
 }
@@ -97,6 +99,7 @@ function SessionOptionPopover(props: {
   onAction: (descriptor: SessionOptionDescriptor) => void
   focusComposer?: () => void
   harnessSwitch?: NativeChatHarnessSwitchControl | null
+  agent?: string
   defaultOpen?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -171,19 +174,21 @@ function SessionOptionPopover(props: {
   const effortLabel = effortChoice
     ? nativeChatSessionChoiceLabel(effortChoice, say, 'effort')
     : null
-  const pendingSwitchHint = pendingSwitch
-    ? t(
-        'components.native-chat.harnessSwitch.pendingNextTurn',
-        'Switches to {{agent}} for your next message',
-        { agent: structuredAgentLabel(pendingSwitch.agent) }
-      )
-    : queuedSwitch
+  const pendingSwitchHint = harnessSwitch?.hidePendingSwitchNotice
+    ? null
+    : pendingSwitch
       ? t(
-          'components.native-chat.harnessSwitch.queuedMessageSwitchesTo',
-          'Queued message switches to {{agent}}',
-          { agent: structuredAgentLabel(queuedSwitch.agent) }
+          'components.native-chat.harnessSwitch.pendingNextTurn',
+          'Switches to {{agent}} for your next message',
+          { agent: structuredAgentLabel(pendingSwitch.agent) }
         )
-      : null
+      : queuedSwitch
+        ? t(
+            'components.native-chat.harnessSwitch.queuedMessageSwitchesTo',
+            'Queued message switches to {{agent}}',
+            { agent: structuredAgentLabel(queuedSwitch.agent) }
+          )
+        : null
   const {
     accessibleName,
     tooltipLabel: baseTooltipLabel,
@@ -223,6 +228,7 @@ function SessionOptionPopover(props: {
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
       <NativeChatSessionOptionPickerTrigger
         agentIcon={shownAgent}
+        compactAgentIcon={shownAgent ?? props.agent}
         modelLabel={modelLabel}
         optionsLabel={optionsLabel}
         tooltipLabel={baseTooltipLabel}
@@ -363,8 +369,7 @@ function NativeChatSessionOptionPickersInner({
   isWorking,
   pickerRequest,
   focusComposer,
-  harnessSwitch,
-  defaultOpen
+  ...popover
 }: NativeChatSessionOptionPickersProps): React.JSX.Element | null {
   useUiLanguageRevision()
   // Kept with the chat tab: a view released while a pick is being set returns still showing it pending.
@@ -403,8 +408,7 @@ function NativeChatSessionOptionPickersInner({
         isWorking={isWorking}
         pendingIds={new Set(pending.keys())}
         request={pickerRequest ?? null}
-        harnessSwitch={harnessSwitch}
-        defaultOpen={defaultOpen}
+        {...popover}
         onSet={(descriptor, value) =>
           runSessionOptionSurfaceCall(
             { id: descriptor.id, value },
