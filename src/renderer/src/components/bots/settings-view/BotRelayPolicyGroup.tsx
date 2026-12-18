@@ -205,6 +205,15 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
       workspaceId: scopeId,
       agentId: bot.agent
     })
+    if (
+      bot.agent === 'codex' &&
+      (mode === 'global' || mode === 'direct') &&
+      (nextMode === 'relay' || nextMode === 'official-fallback')
+    ) {
+      toast.info(
+        '已保存中转策略；新建对话或群聊线程将立即挂载中转，已有直连订阅会话需新开线程后生效。'
+      )
+    }
   }
 
   const refreshModels = () => {

@@ -10,6 +10,7 @@ import {
   clearOfficialCooldownsForTest,
   setOfficialUpstreamOverridesForTest
 } from './relay-gateway-failover'
+import { clearGatewaySessionOverridesForScope } from './relay-gateway-route-store'
 import { setThirdPartyRelayStore } from './relay-secret-store'
 import type { Store } from '../persistence/loading-store/store'
 import type {
@@ -462,6 +463,88 @@ describe('relay gateway server', () => {
       const second = JSON.parse(up.requests[1]!.body)
       expect(second.model).toBe('gpt-6.2-sol')
       expect(second.reasoning).toEqual({ effort: 'xhigh' })
+    } finally {
+      setThirdPartyRelayStore(null)
+      await up.close()
+    }
+  })
+
+  it('hot-applies bot setting model change to an active group member session after clearing scope override', async () => {
+    const up = await startMockUpstream()
+    let liveConfig: ThirdPartyRelayConfig = {
+      version: 1,
+      masterEnabled: true,
+      profiles: [
+        {
+          id: 'p1',
+          name: 'CocoGPT',
+          protocol: 'openai',
+          baseUrl: up.url,
+          authMode: 'openai-api-key',
+          extraEnv: {},
+          extraArgs: [],
+          enabled: true,
+          cachedModels: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-sol'],
+          updatedAt: 1
+        }
+      ],
+      bindings: {},
+      overrides: [
+        {
+          id: 'bot-group-override',
+          scopeType: 'workspace',
+          scopeId: 'folder:bot-ws-group-member',
+          scopeLabel: 'Bot Group Member',
+          agentId: 'codex',
+          mode: 'relay',
+          profileId: 'p1',
+          modelOverride: 'gpt-6.3-astra',
+          envOverrides: {},
+          argsOverride: [],
+          enabled: true,
+          updatedAt: 1
+        }
+      ],
+      customAgents: []
+    }
+    setThirdPartyRelayStore({
+      getSettings: () => ({ thirdPartyRelays: liveConfig }),
+      getRepos: () => []
+    } as unknown as Store)
+    try {
+      const port = await ensureRelayGatewayPort()
+      registerGatewayRoute(
+        'bot-group-member-1',
+        {
+          agentId: 'codex',
+          protocol: 'openai',
+          workspaceId: 'folder:bot-ws-group-member',
+          activeProfileId: 'p1',
+          activeModelId: 'gpt-6.3-astra',
+          profiles: liveConfig.profiles
+        },
+        'bot-group-member-1'
+      )
+
+      updateGatewaySessionRoute('bot-group-member-1', 'p1', 'gpt-6.1-sol')
+      await fetch(`http://127.0.0.1:${port}/r/bot-group-member-1/v1/responses`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'gpt-5.4', input: 'group reply 1' })
+      })
+      expect(JSON.parse(up.requests[0]!.body).model).toBe('gpt-6.1-sol')
+
+      liveConfig = {
+        ...liveConfig,
+        overrides: [{ ...liveConfig.overrides[0]!, modelOverride: 'gpt-6.2-sol' }]
+      }
+      clearGatewaySessionOverridesForScope('folder:bot-ws-group-member', 'codex')
+      await fetch(`http://127.0.0.1:${port}/r/bot-group-member-1/v1/responses`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'gpt-5.4', input: 'group reply 2' })
+      })
+      expect(JSON.parse(up.requests[1]!.body).model).toBe('gpt-6.2-sol')
     } finally {
       setThirdPartyRelayStore(null)
       await up.close()
