@@ -22,6 +22,7 @@ import { BotRunsOnPicker } from './BotRunsOnPicker'
 import { NewBotDialogFooter, NewBotTopBand } from './NewBotDialogFooter'
 import { BotImportNudge } from './BotImportNudge'
 import { openCreatedBot } from './bot-create-open'
+import { splitBotCreateLaunch, syncCreatedBotRelayOverride } from './bot-relay-launch-sync'
 import { NewBotPictureButton } from './NewBotPictureButton'
 import { useNewBotHostLooks, useNewBotPicture } from './use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from './use-new-bot-generate-face'
@@ -208,6 +209,7 @@ export function NewBotDialogBody({
     setCreating(true)
     const follow = followedByPicture(face, { hostId, name: trimmedName })
     const made = fromShare ? null : editedProposal(proposal, draft, trimmedName, t)
+    const { launchForCreate, relaySelection } = splitBotCreateLaunch(agentSetup.setup.launch)
     let bot: Bot | null
     try {
       if (fromShare) {
@@ -235,7 +237,7 @@ export function NewBotDialogBody({
                 )
               : { name: trimmedName }),
             ...agentSetup.setup,
-            launch: agentSetup.setup.launch,
+            launch: launchForCreate,
             avatar: picture.avatar,
             avatarColor: picture.avatarColor,
             avatarOutfit: picture.avatarOutfit,
@@ -243,6 +245,9 @@ export function NewBotDialogBody({
             ...(takingOver ? { takingOver } : {})
           }).then((created) => created && picture.saveUpload(created))
         )
+      }
+      if (bot && relaySelection) {
+        await syncCreatedBotRelayOverride(bot, relaySelection)
       }
     } catch (error) {
       createInFlight.current = false

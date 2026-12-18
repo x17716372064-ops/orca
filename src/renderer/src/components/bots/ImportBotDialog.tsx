@@ -42,6 +42,7 @@ import { useBotAgentMenu } from './use-bot-agent-choices'
 import { useBotCreateHost } from './bot-create-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { useBotAgentSetup } from './use-bot-agent-setup'
+import { splitBotCreateLaunch, syncCreatedBotRelayOverride } from './bot-relay-launch-sync'
 import { useNewBotHostLooks, useNewBotPicture } from './use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from './use-new-bot-generate-face'
 
@@ -187,18 +188,23 @@ export function ImportBotDialog({
     createInFlight.current = true
     setCreating(true)
     const follow = followedByPicture(face, { hostId, name: trimmedName })
+    const { launchForCreate, relaySelection } = splitBotCreateLaunch(agentSetup.setup.launch)
     try {
       // The bot exists once this resolves, whatever opening it does.
       const bot = await follow(
         createBot(hostId, {
           name: trimmedName,
           ...agentSetup.setup,
+          launch: launchForCreate,
           avatar: picture.avatar,
           avatarColor: picture.avatarColor,
           avatarOutfit: picture.avatarOutfit,
           importFrom
         }).then(picture.saveUpload)
       )
+      if (bot && relaySelection) {
+        await syncCreatedBotRelayOverride(bot, relaySelection)
+      }
       const opened = await openCreatedBot(bot)
       close()
       if (opened) {

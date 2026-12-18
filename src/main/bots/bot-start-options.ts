@@ -6,6 +6,7 @@ import {
   STRUCTURED_LAUNCH_SEED_OPTION_IDS
 } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { unpickedFastModeIsOff } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { stripRelayModelPrefix } from '../../shared/third-party-relays/relay-resolution'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 type LaunchSettings = Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
@@ -22,7 +23,8 @@ export function botStartOptions(
   bot: Pick<Bot, 'agent' | 'launch'>,
   background: boolean
 ): Record<string, string> {
-  const own = botLaunchSeedOptions(bot.launch)
+  const rawOwn = botLaunchSeedOptions(bot.launch)
+  const own = rawOwn?.model ? { ...rawOwn, model: stripRelayModelPrefix(rawOwn.model) } : rawOwn
   if (!background || own?.model) {
     return own ?? {}
   }

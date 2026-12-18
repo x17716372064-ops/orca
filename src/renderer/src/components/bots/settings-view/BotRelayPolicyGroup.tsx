@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -73,7 +74,7 @@ type OverridePatch = {
   fallbackFastMode?: RelayFastMode | null
 }
 
-function buildUpdatedBotRelayConfig(args: {
+export function buildUpdatedBotRelayConfig(args: {
   config: ThirdPartyRelayConfig
   bot: Bot
   scopeId: string
@@ -138,8 +139,8 @@ function buildUpdatedBotRelayConfig(args: {
 
 export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
-  const relayConfig = useAppStore((s) => s.settings?.thirdPartyRelays)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const relayConfig = useAppStoreKey('settings', (s) => s?.thirdPartyRelays)
+  const updateSettings = useAppStore.getState().updateSettings
   const config = relayConfig ?? createDefaultThirdPartyRelayConfig()
   const sortedProfiles = useMemo(
     () =>
