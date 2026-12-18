@@ -63,6 +63,29 @@ export function patchGatewayRoute(routeId: string, patch: Partial<GatewayRouteCo
   }
 }
 
+export function clearGatewaySessionOverridesForScope(
+  workspaceId: string,
+  agentId?: string
+): number {
+  let cleared = 0
+  for (const [routeId, route] of routes.entries()) {
+    if (
+      route.workspaceId === workspaceId &&
+      (!agentId || agentId === '*' || route.agentId === agentId)
+    ) {
+      routes.set(routeId, {
+        ...route,
+        sessionRouteOverridden: false,
+        failoverActive: false,
+        failoverProfileId: null,
+        failoverModelId: null
+      })
+      cleared += 1
+    }
+  }
+  return cleared
+}
+
 export function clearGatewayRoutes(): void {
   routes.clear()
   sessionRouteIds.clear()

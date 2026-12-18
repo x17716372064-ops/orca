@@ -1,5 +1,6 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import { useEffect, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentSessionTokenUsage } from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat/input/native-chat-session-options'
@@ -103,12 +104,31 @@ export function NativeChatComposerLiveMetricsBar({
   isWorking?: boolean
   contextUsage?: NativeChatContextUsageSummary | null
 }): React.JSX.Element | null {
-  const profiles = useAppStoreKey('settings', (s) => s?.thirdPartyRelays?.profiles)
+  const relays = useAppStoreKey('settings', (s) => s?.thirdPartyRelays)
+  const profiles = relays?.profiles
+  const [routeModel, setRouteModel] = useState<string | null>(null)
+  useEffect(() => {
+    const getRoute = window.api?.thirdPartyRelays?.getSessionRoute
+    if (!sessionId || !getRoute || room || editSession || launchPrompt) {
+      setRouteModel(null)
+      return
+    }
+    let cancelled = false
+    void getRoute(sessionId).then((route) => {
+      if (!cancelled) {
+        setRouteModel(route?.modelId ?? null)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [sessionId, relays, room, editSession, launchPrompt])
   const modelOpt = sessionOptionsSnapshot?.find((o) => o.id === 'model')
   const fallbackModel =
-    modelOpt?.kind.type === 'select'
+    routeModel ??
+    (modelOpt?.kind.type === 'select'
       ? (modelOpt.kind.reportedValue ?? modelOpt.kind.currentValue)
-      : null
+      : null)
   const snapshot = useSessionLiveMetrics(
     room || editSession || launchPrompt ? undefined : sessionId
   )

@@ -50,6 +50,10 @@ export type ThirdPartyRelaysApi = {
   clearOfficialCooldown: (
     protocol?: 'anthropic' | 'openai' | 'gemini' | 'deepseek'
   ) => Promise<{ ok: boolean }>
+  clearScopeSessionOverrides: (payload: {
+    workspaceId: string
+    agentId?: string
+  }) => Promise<{ ok: boolean; cleared: number }>
 }
 
 export const thirdPartyRelaysApi: ThirdPartyRelaysApi = {
@@ -75,5 +79,7 @@ export const thirdPartyRelaysApi: ThirdPartyRelaysApi = {
   getSessionRoute: (sessionId) => ipcRenderer.invoke('relays:get-session-route', sessionId),
   getFailoverStatus: () => ipcRenderer.invoke('relays:get-failover-status'),
   clearOfficialCooldown: (protocol) =>
-    ipcRenderer.invoke('relays:clear-official-cooldown', protocol)
+    ipcRenderer.invoke('relays:clear-official-cooldown', protocol),
+  clearScopeSessionOverrides: (payload) =>
+    ipcRenderer.invoke('relays:clear-scope-session-overrides', payload)
 }

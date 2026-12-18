@@ -98,6 +98,8 @@ type NativeChatHarnessSwitcherPopoverProps = {
   options: readonly SessionOptionDescriptor[]
   pendingIds: ReadonlySet<string>
   cliUpdate?: SessionOptionsCliUpdate
+  relayCurrentModel?: string
+  onSelectRelayModel?: (value: string) => void
   onActiveCliUpdated?: () => void
   onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
   onClose: () => void
@@ -111,6 +113,8 @@ function HarnessSwitcherBody({
   options,
   pendingIds,
   cliUpdate,
+  relayCurrentModel,
+  onSelectRelayModel,
   onActiveCliUpdated,
   onSetOption,
   onClose,
@@ -172,7 +176,14 @@ function HarnessSwitcherBody({
         : undefined,
     [activeAgent, lockReason]
   )
-  const live = useMemo(() => [model, ...options], [model, options])
+  const effectiveModel = useMemo(
+    () =>
+      relayCurrentModel && model.kind.type === 'select'
+        ? { ...model, kind: { ...model.kind, currentValue: relayCurrentModel } }
+        : model,
+    [model, relayCurrentModel]
+  )
+  const live = useMemo(() => [effectiveModel, ...options], [effectiveModel, options])
   const effort = options.find((row) => row.id === 'effort')
   const effortLevel =
     effort?.kind.type === 'select' && effort.valueSource !== 'unknown'
@@ -185,10 +196,10 @@ function HarnessSwitcherBody({
         activeAgent,
         selectedAgent,
         effortLevel,
-        model,
+        effectiveModel,
         options
       ),
-    [entries, activeAgent, selectedAgent, effortLevel, model, options]
+    [entries, activeAgent, selectedAgent, effortLevel, effectiveModel, options]
   )
   // The picker closes only once the pick it took is saved, so a refused one stays in view.
   const lastSwitch = useRef(Promise.resolve(true))
@@ -282,7 +293,7 @@ function HarnessSwitcherBody({
       return
     }
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
-    const defaults = chat && entry ? codexLiveSwitchDefaults(entry, chat, model, live) : {}
+    const defaults = chat && entry ? codexLiveSwitchDefaults(entry, chat, effectiveModel, live) : {}
     const picked = choices
       ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
       : undefined
@@ -290,7 +301,13 @@ function HarnessSwitcherBody({
     const writes = liveHarnessPick(picked, live)
     lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {
       if (saved) {
-        writes.forEach(([row, next]) => onSetOption(row, next))
+        writes.forEach(([row, next]) => {
+          if (row.id === effectiveModel.id && typeof next === 'string' && onSelectRelayModel) {
+            onSelectRelayModel(next)
+          } else {
+            onSetOption(row, next)
+          }
+        })
       }
       return saved
     })

@@ -154,9 +154,11 @@ function SessionOptionPopover(props: {
   const relayModels = useRelaySessionModelChoices(model, props.relayContext, set)
   const modelTitle = t('components.native-chat.composer.model', 'Model')
   const liveModelLabel =
-    relayModels.choices.find((c) => c.value === relayModels.currentValue)?.label ?? nativeChatModelPillLabel(model, say)
+    relayModels.choices.find((c) => c.value === relayModels.currentValue)?.label ??
+    nativeChatModelPillLabel(model, say)
   const effort = options.find((option) => option.id === 'effort')
-  const effortChoice = effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
+  const effortChoice =
+    effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
   const queuedSwitch = harnessSwitch?.queuedSwitch ?? null
@@ -311,6 +313,8 @@ function SessionOptionPopover(props: {
               options={options}
               pendingIds={pendingIds}
               cliUpdate={props.cliUpdate}
+              relayCurrentModel={relayModels.currentValue}
+              onSelectRelayModel={relayModels.selectModel}
               onActiveCliUpdated={demandModelCatalog}
               onSetOption={set}
               onClose={() => setOpen(false)}

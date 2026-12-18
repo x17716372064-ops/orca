@@ -201,6 +201,10 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
         patch
       })
     })
+    void window.api?.thirdPartyRelays?.clearScopeSessionOverrides?.({
+      workspaceId: scopeId,
+      agentId: bot.agent
+    })
   }
 
   const refreshModels = () => {

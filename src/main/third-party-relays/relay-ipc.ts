@@ -18,6 +18,7 @@ import {
 } from './relay-usage-store'
 import { registerLiveMetricsBroadcaster } from './relay-live-metrics'
 import { getGatewaySessionRoute, updateGatewaySessionRoute } from './relay-gateway-server'
+import { clearGatewaySessionOverridesForScope } from './relay-gateway-route-store'
 import {
   clearOfficialCooldown,
   listOfficialCooldowns,
@@ -192,4 +193,15 @@ export function registerThirdPartyRelayHandlers(): void {
     }
     return { ok: true }
   })
+
+  ipcMain.handle(
+    'relays:clear-scope-session-overrides',
+    async (event, payload: { workspaceId: string; agentId?: string }) => {
+      if (!isFullTrustUIRenderer(event.sender) || !payload?.workspaceId) {
+        return { ok: false, cleared: 0 }
+      }
+      const cleared = clearGatewaySessionOverridesForScope(payload.workspaceId, payload.agentId)
+      return { ok: true, cleared }
+    }
+  )
 }
