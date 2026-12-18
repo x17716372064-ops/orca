@@ -11,6 +11,7 @@ import {
   setOfficialUpstreamOverridesForTest
 } from './relay-gateway-failover'
 import { setThirdPartyRelayStore } from './relay-secret-store'
+import type { Store } from '../persistence/loading-store/store'
 import type {
   RelayProfile,
   ThirdPartyRelayConfig
@@ -420,7 +421,7 @@ describe('relay gateway server', () => {
     setThirdPartyRelayStore({
       getSettings: () => ({ thirdPartyRelays: liveConfig }),
       getRepos: () => []
-    })
+    } as unknown as Store)
     try {
       const port = await ensureRelayGatewayPort()
       registerGatewayRoute(

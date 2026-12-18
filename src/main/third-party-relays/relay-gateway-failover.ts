@@ -214,7 +214,11 @@ export function releaseOfficialProbe(p: GatewayProtocol): void {
 export function evaluateCooldownDecision(
   protocol: GatewayProtocol,
   now: number
-): { useFallbackDirectly: boolean; acquiredProbe: boolean; state: OfficialCooldownState | null } {
+): {
+  useFallbackDirectly: boolean
+  acquiredProbe: boolean
+  state: OfficialCooldownState | null
+} {
   const state = officialCooldowns.get(protocol) ?? null
   if (!state) {
     return { useFallbackDirectly: false, acquiredProbe: false, state: null }
@@ -241,14 +245,12 @@ export function selectFallbackCandidates(
       (storeProfiles.length === 0 || Boolean(getCachedRelaySecret(p.id))) &&
       (!agentId || p.id === preferredProfileId || isProtocolCompatibleForAgent(agentId, p.protocol))
   )
-  if (!preferredProfileId) {
-    return candidates
-  }
-  const preferred = candidates.find((p) => p.id === preferredProfileId)
-  if (!preferred) {
-    return candidates
-  }
-  return [preferred, ...candidates.filter((p) => p.id !== preferredProfileId)]
+  const preferred = preferredProfileId
+    ? candidates.find((p) => p.id === preferredProfileId)
+    : undefined
+  return preferred
+    ? [preferred, ...candidates.filter((p) => p.id !== preferredProfileId)]
+    : candidates
 }
 
 export function buildFallbackRequestPayload(args: {
@@ -272,13 +274,13 @@ export function buildFallbackRequestPayload(args: {
   const headers = { ...args.baseHeaders }
   sanitizeRelayHeadersFromOfficial(headers)
   if (args.apiKey) {
-    if (args.profile.authMode === 'anthropic-api-key') {
-      headers['x-api-key'] = args.apiKey
-    } else if (args.profile.authMode === 'gemini-api-key') {
-      headers['x-goog-api-key'] = args.apiKey
-    } else {
-      headers.authorization = `Bearer ${args.apiKey}`
-    }
+    const h =
+      args.profile.authMode === 'anthropic-api-key'
+        ? 'x-api-key'
+        : args.profile.authMode === 'gemini-api-key'
+          ? 'x-goog-api-key'
+          : 'authorization'
+    headers[h] = h === 'authorization' ? `Bearer ${args.apiKey}` : args.apiKey
   }
 
   let body = args.rawBody

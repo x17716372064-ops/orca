@@ -12,7 +12,7 @@ let activeStore: Store | null = null
 let cachedSecretMap: Record<string, string> = {}
 let preloadPromise: Promise<void> | null = null
 
-export function setThirdPartyRelayStore(store: Store): void {
+export function setThirdPartyRelayStore(store: Store | null): void {
   activeStore = store
   void preloadRelaySecretsCache()
 }
