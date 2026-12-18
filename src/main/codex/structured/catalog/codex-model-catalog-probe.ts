@@ -4,6 +4,7 @@ import {
   getSystemCodexHomePath,
   resolveOrcaManagedCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
+import { ensureSanitizedCodexHomeIfPolluted } from '../../configuration/homes/codex-plus-isolation'
 import { agentModelCatalogInputStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import {
   assertStructuredAgentResolutionCurrent,
@@ -112,32 +113,42 @@ export function createCodexModelCatalogProbe(
       ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS
     ]
     assertStructuredAgentResolutionCurrent(operation)
-    // The listing runs from the account folder; relative PATH entries still mean the chat's folder.
-    const env = {
-      ...(launchDirectory
-        ? envWithPathRelativeTo(definedEnv(environment), launchDirectory)
-        : definedEnv(environment)),
-      CODEX_HOME: accountHomePath
-    }
     const sourceHome =
       resolvePath(accountHomePath) === resolvePath(resolveOrcaManagedCodexHomePath())
         ? getSystemCodexHomePath()
         : accountHomePath
+    const sanitizedFromAccount = await ensureSanitizedCodexHomeIfPolluted(accountHomePath)
+    const effectiveAccountHome =
+      sanitizedFromAccount !== accountHomePath
+        ? sanitizedFromAccount
+        : sourceHome !== accountHomePath
+          ? await ensureSanitizedCodexHomeIfPolluted(sourceHome)
+          : accountHomePath
+    const effectiveSourceHome =
+      effectiveAccountHome !== accountHomePath ? effectiveAccountHome : sourceHome
+    const env = {
+      ...(launchDirectory
+        ? envWithPathRelativeTo(definedEnv(environment), launchDirectory)
+        : definedEnv(environment)),
+      CODEX_HOME: effectiveAccountHome
+    }
     return {
       inputStamp: await agentModelCatalogInputStamp({
         command,
         prefixArgs,
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configFiles: [join(sourceHome, 'config.toml')],
+        configFiles: [join(effectiveSourceHome, 'config.toml')],
         // Codex resolves the catalog file against config.toml's folder and reads it at launch.
         // Its `~` is $HOME on POSIX but the profile folder on Windows, where HOME is ignored.
         referencedFileFor: (bytes) => {
           const path = readCodexTopLevelString(bytes.toString('utf8'), 'model_catalog_json')
           const home = process.platform === 'win32' ? homedir() : (environment?.HOME ?? homedir())
-          return path ? resolvePath(sourceHome, expandLeadingHomePath(path, home)) : undefined
+          return path
+            ? resolvePath(effectiveSourceHome, expandLeadingHomePath(path, home))
+            : undefined
         },
-        credentialFiles: [...new Set([sourceHome, accountHomePath])].map((home) =>
+        credentialFiles: [...new Set([effectiveSourceHome, effectiveAccountHome])].map((home) =>
           join(home, 'auth.json')
         )
       }),

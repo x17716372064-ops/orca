@@ -225,22 +225,24 @@ export function composeCodexSessionOptionCatalog(
     reportedServiceTierKnown?: boolean
   }
 ): CodexSessionOptionCatalog {
-  const models = structuredAgentSessionOptionModels(
-    'codex',
-    applyCodexConfiguredLaunchDefaults(
-      listing.models,
-      listing.configured
-        ? {
-            model: listing.configured.model ?? null,
-            effort: listing.configured.effort ?? null,
-            ...(listing.configured.serviceTier
-              ? { serviceTier: listing.configured.serviceTier }
-              : {})
-          }
-        : null
-    ).map((entry) => ({ ...entry })),
-    input.current.model,
-    (row) => row
+  const models = filterCodexPlusPollutedModels(
+    structuredAgentSessionOptionModels(
+      'codex',
+      applyCodexConfiguredLaunchDefaults(
+        listing.models,
+        listing.configured
+          ? {
+              model: listing.configured.model ?? null,
+              effort: listing.configured.effort ?? null,
+              ...(listing.configured.serviceTier
+                ? { serviceTier: listing.configured.serviceTier }
+                : {})
+            }
+          : null
+      ).map((entry) => ({ ...entry })),
+      input.current.model,
+      (row) => row
+    )
   )
   const model = input.current.model
   const reportedTier = input.reportedServiceTierKnown

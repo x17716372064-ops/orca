@@ -30,13 +30,7 @@ import {
   type PendingUploadControl,
   settlePendingDecision
 } from './bot-group-pending-post'
-
-const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
-  getSnapshot: () => [],
-  subscribe: () => () => {},
-  setOption: async () => ({ snapshot: [] }),
-  invokeAction: async () => ({ snapshot: [] })
-}
+import { useBotGroupRelayOptionsSurface } from './bot-group-relay-context'
 
 export function useBotGroupComposerTransport(props: {
   roomId: string
@@ -45,11 +39,12 @@ export function useBotGroupComposerTransport(props: {
   /** The room's members on its host, whom a quoted reply addresses. */
   bots: readonly Bot[]
   chosen: BotGroupSession | undefined
+  recipientId?: string | null
   onSent: (message: BotGroupMessage) => void
   onError: (error: string | null) => void
   onSubmitted?: () => void
 }) {
-  const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted } = props
+  const { roomId, threadId, group, bots, chosen, recipientId, onSent, onError, onSubmitted } = props
   const t = useTranslate()
   const followUps = useAppStoreKey('settings', (settings) =>
     settings ? (settings.botFollowUps ?? 'steer') : undefined
@@ -170,6 +165,14 @@ export function useBotGroupComposerTransport(props: {
         )
       : null)
 
+  const roomWorktreeId = group && folderWorkspaceKey(group.folderWorkspaceId)
+  const optionsSurface = useBotGroupRelayOptionsSurface({
+    optionSurface: chosen?.optionSurface,
+    group,
+    bots,
+    recipientId
+  })
+
   const transport: NativeChatStructuredComposerTransport = {
     runtime: runtimeEnvironmentId ? 'remote' : 'local',
     sessionId: uploadSessionId ?? `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`,
@@ -185,8 +188,8 @@ export function useBotGroupComposerTransport(props: {
         : { text: sent }
     },
     acceptsImages,
-    worktreeId: group && folderWorkspaceKey(group.folderWorkspaceId),
-    optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
+    worktreeId: roomWorktreeId,
+    optionsSurface,
     optionSnapshot: chosen?.optionSnapshot ?? [],
     sendOut,
     ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { Button } from '../../../ui/button'
@@ -24,6 +25,7 @@ import { RelayProfilesList } from './RelayProfilesList'
 import { RelayScopeOverridesTab } from './RelayScopeOverridesTab'
 import { ScopeOverrideDialog } from './ScopeOverrideDialog'
 import {
+  autoFetchRelayProfileModels,
   deriveRelayAgentIds,
   pruneStaleRelayLaunchChoices,
   removeRelayProfileFromConfig
@@ -38,9 +40,9 @@ export function ThirdPartyRelaysSection({
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
 }): React.JSX.Element {
   const t = useTranslate()
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
 
   const config: ThirdPartyRelayConfig = useMemo(
     () => normalizeThirdPartyRelayConfig(settings.thirdPartyRelays),
@@ -149,6 +151,17 @@ export function ThirdPartyRelaysSection({
         { value0: nextProfile.name }
       )
     )
+    if (
+      nextProfile.enabled &&
+      nextProfile.baseUrl.trim() &&
+      (!nextProfile.cachedModels || nextProfile.cachedModels.length === 0)
+    ) {
+      void autoFetchRelayProfileModels(nextProfile.id, saveConfig).then((msg) => {
+        if (msg) {
+          toast.success(msg)
+        }
+      })
+    }
   }
 
   const handleDeleteRelay = async (profile: RelayProfile): Promise<void> => {

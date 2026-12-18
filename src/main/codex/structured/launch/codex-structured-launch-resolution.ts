@@ -48,6 +48,7 @@ import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-stru
 import { codexReadOnlyThreadConfig } from '../prompts/codex-read-only-thread-config'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { ensureSanitizedCodexHomeIfPolluted } from '../../configuration/homes/codex-plus-isolation'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV,
@@ -183,8 +184,10 @@ export function codexStructuredLaunchPart(
     const accountHome = selectedHome
       ? requireLegacyAgentSessionAccountHome(selectedHome)
       : recordHome
-    const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
-    const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
+    const rawCodexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
+    const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, rawCodexHome)
+    const codexHome = await ensureSanitizedCodexHomeIfPolluted(rawCodexHome)
+    const effectiveAccountHomePath = codexHome !== rawCodexHome ? codexHome : accountHome.path
     const placed = codexPooledRunOf(record.sessionId)
     const kept =
       placed !== null &&
@@ -269,7 +272,7 @@ export function codexStructuredLaunchPart(
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         // Before the user's args: a later -c table replaces this one, so their hooks.state wins.
         args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
-        codexHome: accountHome.path,
+        codexHome: effectiveAccountHomePath,
         launchAccount,
         resumeThreadId,
         ...(supersedeIfUnsaved ? { supersedeIfUnsaved } : {}),
@@ -296,7 +299,10 @@ export function codexStructuredLaunchPart(
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv(
-          { ...environment, ...(accountHome.path ? { CODEX_HOME: accountHome.path } : {}) },
+          {
+            ...environment,
+            ...(effectiveAccountHomePath ? { CODEX_HOME: effectiveAccountHomePath } : {})
+          },
           tools
         ),
         visuals

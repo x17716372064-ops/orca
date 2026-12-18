@@ -230,6 +230,7 @@ export function BotGroupChat({
       group,
       bots: localBots,
       chosen,
+      recipientId,
       onSent,
       onError: setError,
       onSubmitted: jumpToLatest
