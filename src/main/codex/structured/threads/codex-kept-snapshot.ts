@@ -78,7 +78,7 @@ export async function readKeptThread(input: {
       input.onError(threadId, error)
       return fallback
     })
-  const latest = (ms: number) =>
+  const latest = (ms: number): Promise<Record<string, unknown>> =>
     connection
       .request(
         'thread/turns/list',
@@ -88,6 +88,12 @@ export async function readKeptThread(input: {
       .then((page) => {
         const data = readRecord(page).data
         return readRecord(Array.isArray(data) ? data[0] : null)
+      })
+      .catch((error: unknown) => {
+        if (error instanceof Error && /not materialized yet/i.test(error.message)) {
+          return {}
+        }
+        throw error
       })
   const [turn, source] = await Promise.all([
     input.primary

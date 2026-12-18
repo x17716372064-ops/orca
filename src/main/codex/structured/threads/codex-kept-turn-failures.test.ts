@@ -104,4 +104,36 @@ describe('kept Codex turn failures', () => {
     })
     expect(turns[0]?.error).toEqual(turnError)
   })
+
+  it('treats not-materialized-yet thread/turns/list error as empty snapshot without calling onError', async () => {
+    const errors: unknown[] = []
+    const translator = createCodexJournalTranslator({
+      sink: {
+        appendItem: () => ({ accepted: true }),
+        tryAppendItem: () => ({ accepted: true }),
+        appendTombstone: () => ({ accepted: true }),
+        publish: () => {}
+      }
+    })
+    const { turns } = await readKeptCodexSnapshot({
+      connection: {
+        request: async (method) => {
+          if (method === 'thread/turns/list') {
+            throw new Error(
+              'codex app-server thread/turns/list failed: thread t1 is not materialized yet; thread/turns/list is unavailable before first user message'
+            )
+          }
+          return { data: [] }
+        }
+      },
+      translator,
+      threadId: 'main',
+      carriedThreadIds: [],
+      ownServer: true,
+      timeoutMs: 1_000,
+      onError: (_id, err) => errors.push(err)
+    })
+    expect(turns).toEqual([])
+    expect(errors).toEqual([])
+  })
 })

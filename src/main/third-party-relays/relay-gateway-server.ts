@@ -18,7 +18,12 @@ import {
   stripPlaceholderAuth
 } from './relay-gateway-failover'
 import { forwardOfficialWithFailover } from './relay-gateway-official-handler'
-import { clearGatewayRoutes, getGatewayRoute, patchGatewayRoute } from './relay-gateway-route-store'
+import {
+  clearGatewayRoutes,
+  getGatewayRoute,
+  hydrateGatewayRoutesFromDisk,
+  patchGatewayRoute
+} from './relay-gateway-route-store'
 import {
   getCachedRelaySecret,
   getThirdPartyRelayStore,
@@ -235,8 +240,11 @@ async function handleGatewayRequest(
   }
 }
 
+const DEFAULT_RELAY_GATEWAY_PORT = 43120
+
 export async function ensureRelayGatewayPort(): Promise<number> {
   await preloadRelaySecretsCache()
+  await hydrateGatewayRoutesFromDisk()
   if (listeningPort !== null) {
     return listeningPort
   }
@@ -250,11 +258,20 @@ export async function ensureRelayGatewayPort(): Promise<number> {
     srv.requestTimeout = 0
     srv.timeout = 0
     srv.headersTimeout = 60_000
-    srv.on('error', (err) => {
+    const preferredPort = process.env.VITEST ? 0 : DEFAULT_RELAY_GATEWAY_PORT
+    let fellBack = false
+    const onListenError = (err: NodeJS.ErrnoException) => {
+      if (!fellBack && preferredPort !== 0 && err.code === 'EADDRINUSE') {
+        fellBack = true
+        srv.listen(0, '127.0.0.1')
+        return
+      }
       startingPromise = null
       reject(err)
-    })
-    srv.listen(0, '127.0.0.1', () => {
+    }
+    srv.on('error', onListenError)
+    srv.listen(preferredPort, '127.0.0.1', () => {
+      srv.off('error', onListenError)
       const address = srv.address()
       const addr = address && typeof address !== 'string' ? address : null
       if (!addr) {
