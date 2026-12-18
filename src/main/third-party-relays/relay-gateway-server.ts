@@ -96,6 +96,11 @@ async function handleGatewayRequest(
   const storeConfig = getThirdPartyRelayStore()?.getSettings().thirdPartyRelays
   const storeProfiles = storeConfig?.profiles ?? []
   const livePolicy = resolveLiveAutoFallbackPolicy(route, storeConfig)
+  if (!explicitEncodedModel && !route.sessionRouteOverridden && storeConfig) {
+    targetProfileId = livePolicy.activeProfileId
+  }
+  const effectiveActiveModelId =
+    !route.sessionRouteOverridden && storeConfig ? livePolicy.activeModelId : route.activeModelId
   const autoFallbackOn = !targetProfileId && !explicitEncodedModel && livePolicy.enabled
 
   const requestStartedAt = Date.now()
@@ -126,12 +131,12 @@ async function handleGatewayRequest(
       if (
         !explicitEncodedModel &&
         profile &&
-        route.activeModelId &&
+        effectiveActiveModelId &&
         parsedBodyJson &&
         typeof parsedBodyJson.model === 'string' &&
-        parsedBodyJson.model !== route.activeModelId
+        parsedBodyJson.model !== effectiveActiveModelId
       ) {
-        parsedBodyJson.model = route.activeModelId
+        parsedBodyJson.model = effectiveActiveModelId
         bodyToSend = Buffer.from(JSON.stringify(parsedBodyJson), 'utf8')
         delete headers['content-encoding']
         delete headers['Content-Encoding']

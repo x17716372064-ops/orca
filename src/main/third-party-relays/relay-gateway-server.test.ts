@@ -10,7 +10,11 @@ import {
   clearOfficialCooldownsForTest,
   setOfficialUpstreamOverridesForTest
 } from './relay-gateway-failover'
-import type { RelayProfile } from '../../shared/third-party-relays/relay-types'
+import { setThirdPartyRelayStore } from './relay-secret-store'
+import type {
+  RelayProfile,
+  ThirdPartyRelayConfig
+} from '../../shared/third-party-relays/relay-types'
 
 function addressPort(server: http.Server): number {
   const address = server.address()
@@ -371,6 +375,95 @@ describe('relay gateway server', () => {
       expect(seenBodies[1]?.speed).toBeUndefined()
     } finally {
       await srv.close()
+    }
+  })
+
+  it('hot-applies updated bot modelOverride, profileId, and effort from live store without restart', async () => {
+    const up = await startMockUpstream()
+    let liveConfig: ThirdPartyRelayConfig = {
+      version: 1,
+      masterEnabled: true,
+      profiles: [
+        {
+          id: 'p1',
+          name: 'CocoGPT',
+          protocol: 'openai',
+          baseUrl: up.url,
+          authMode: 'openai-api-key',
+          extraEnv: {},
+          extraArgs: [],
+          enabled: true,
+          cachedModels: ['gpt-6.3-astra', 'gpt-6.2-sol'],
+          updatedAt: 1
+        }
+      ],
+      bindings: {},
+      overrides: [
+        {
+          id: 'ov-bot',
+          scopeType: 'workspace',
+          scopeId: 'ws-bot-1',
+          scopeLabel: 'Bot 1',
+          agentId: 'codex',
+          mode: 'relay',
+          profileId: 'p1',
+          modelOverride: 'gpt-6.3-astra',
+          fallbackEffort: 'medium',
+          envOverrides: {},
+          argsOverride: [],
+          enabled: true,
+          updatedAt: 1
+        }
+      ],
+      customAgents: []
+    }
+    setThirdPartyRelayStore({
+      getSettings: () => ({ thirdPartyRelays: liveConfig }),
+      getRepos: () => []
+    })
+    try {
+      const port = await ensureRelayGatewayPort()
+      registerGatewayRoute(
+        'sess-hot',
+        {
+          agentId: 'codex',
+          protocol: 'openai',
+          workspaceId: 'ws-bot-1',
+          activeProfileId: 'p1',
+          activeModelId: 'gpt-6.3-astra',
+          profiles: liveConfig.profiles
+        },
+        'sess-hot'
+      )
+
+      await fetch(`http://127.0.0.1:${port}/r/sess-hot/v1/responses`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'gpt-5.4', input: 'hi' })
+      })
+      expect(JSON.parse(up.requests[0]!.body).model).toBe('gpt-6.3-astra')
+
+      liveConfig = {
+        ...liveConfig,
+        overrides: [
+          {
+            ...liveConfig.overrides[0]!,
+            modelOverride: 'gpt-6.2-sol',
+            fallbackEffort: 'max'
+          }
+        ]
+      }
+      await fetch(`http://127.0.0.1:${port}/r/sess-hot/v1/responses`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'gpt-5.4', input: 'hi again' })
+      })
+      const second = JSON.parse(up.requests[1]!.body)
+      expect(second.model).toBe('gpt-6.2-sol')
+      expect(second.reasoning).toEqual({ effort: 'xhigh' })
+    } finally {
+      setThirdPartyRelayStore(null)
+      await up.close()
     }
   })
 })

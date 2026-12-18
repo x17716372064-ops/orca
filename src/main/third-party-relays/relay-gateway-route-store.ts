@@ -36,6 +36,7 @@ export function updateGatewaySessionRoute(
     ...existing,
     activeProfileId: matched ? matched.id : null,
     activeModelId: matched ? modelId?.trim() || null : null,
+    sessionRouteOverridden: true,
     failoverActive: false,
     failoverProfileId: null,
     failoverModelId: null,

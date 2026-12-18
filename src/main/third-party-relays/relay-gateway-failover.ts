@@ -28,6 +28,8 @@ export function resolveLiveAutoFallbackPolicy(
     agentId: string
     workspaceId?: string | null
     projectId?: string | null
+    activeProfileId?: string | null
+    activeModelId?: string | null
     autoFallbackToRelay?: boolean
     fallbackProfileId?: string | null
     fallbackModel?: string | null
@@ -36,6 +38,8 @@ export function resolveLiveAutoFallbackPolicy(
   },
   storeConfig: ThirdPartyRelayConfig | undefined
 ): {
+  activeProfileId: string | null
+  activeModelId: string | null
   enabled: boolean
   fallbackProfileId: string | null
   fallbackModel: string | null
@@ -44,6 +48,8 @@ export function resolveLiveAutoFallbackPolicy(
 } {
   if (!storeConfig) {
     return {
+      activeProfileId: route.activeProfileId ?? null,
+      activeModelId: route.activeModelId ?? null,
       enabled: Boolean(route.autoFallbackToRelay),
       fallbackProfileId: route.fallbackProfileId ?? null,
       fallbackModel: route.fallbackModel ?? null,
@@ -56,12 +62,19 @@ export function resolveLiveAutoFallbackPolicy(
     workspaceId: route.workspaceId ?? null,
     projectId: route.projectId ?? null
   })
+  const activeProfileId = resolved.shouldInject && resolved.profile ? resolved.profile.id : null
+  const activeModelId =
+    resolved.shouldInject && resolved.profile
+      ? resolved.modelOverride || resolved.profile.defaultModel || null
+      : null
   return {
+    activeProfileId,
+    activeModelId,
     enabled: Boolean(resolved.autoFallbackToRelay),
-    fallbackProfileId: resolved.fallbackProfileId ?? route.fallbackProfileId ?? null,
-    fallbackModel: resolved.fallbackModel ?? route.fallbackModel ?? null,
-    fallbackEffort: resolved.fallbackEffort ?? route.fallbackEffort ?? null,
-    fallbackFastMode: resolved.fallbackFastMode ?? route.fallbackFastMode ?? null
+    fallbackProfileId: resolved.fallbackProfileId ?? null,
+    fallbackModel: resolved.fallbackModel ?? null,
+    fallbackEffort: resolved.fallbackEffort ?? null,
+    fallbackFastMode: resolved.fallbackFastMode ?? null
   }
 }
 
@@ -101,11 +114,9 @@ export function applyRelayAuthHeaders(
   profile: RelayProfile,
   apiKey: string
 ): void {
-  delete headers.authorization
-  delete headers.Authorization
-  delete headers['x-api-key']
-  delete headers['X-Api-Key']
-  delete headers['x-goog-api-key']
+  for (const k of ['authorization', 'Authorization', 'x-api-key', 'X-Api-Key', 'x-goog-api-key']) {
+    delete headers[k]
+  }
   if (!apiKey) {
     return
   }
@@ -119,17 +130,15 @@ export function applyRelayAuthHeaders(
 }
 
 export function stripPlaceholderAuth(headers: Record<string, string>, placeholder: string): void {
-  if (headers.authorization?.includes(placeholder)) {
-    delete headers.authorization
+  for (const k of ['authorization', 'Authorization']) {
+    if (headers[k]?.includes(placeholder)) {
+      delete headers[k]
+    }
   }
-  if (headers.Authorization?.includes(placeholder)) {
-    delete headers.Authorization
-  }
-  if (headers['x-api-key'] === placeholder) {
-    delete headers['x-api-key']
-  }
-  if (headers['X-Api-Key'] === placeholder) {
-    delete headers['X-Api-Key']
+  for (const k of ['x-api-key', 'X-Api-Key']) {
+    if (headers[k] === placeholder) {
+      delete headers[k]
+    }
   }
 }
 

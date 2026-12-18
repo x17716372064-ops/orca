@@ -140,8 +140,9 @@ export function structuredAgentLaunchEnv(
     gatewayPort &&
     gatewayProtocol &&
     profiles.length > 0 &&
-    ((activeProfileId !== null && gatewayProtocol !== 'deepseek') ||
-      (activeProfileId === null && effectiveRelay.autoFallbackToRelay && supportsOfficialGateway))
+    gatewayProtocol !== 'deepseek' &&
+    (activeProfileId !== null ||
+      (Boolean(settings.thirdPartyRelays?.masterEnabled) && supportsOfficialGateway))
   )
 
   if (useGateway && sessionId && gatewayPort && gatewayProtocol) {

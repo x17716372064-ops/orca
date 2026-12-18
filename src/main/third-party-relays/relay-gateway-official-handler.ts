@@ -37,6 +37,7 @@ export type GatewayRouteState = {
   projectId?: string | null
   activeProfileId: string | null
   activeModelId?: string | null
+  sessionRouteOverridden?: boolean
   autoFallbackToRelay?: boolean
   fallbackProfileId?: string | null
   fallbackModel?: string | null
