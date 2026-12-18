@@ -242,4 +242,30 @@ describe('relay-failover', () => {
     expect(isUnsupportedRelayOptionError(400, 'Extra inputs are not permitted: speed')).toBe(true)
     expect(isUnsupportedRelayOptionError(400, 'Bad prompt format')).toBe(false)
   })
+
+  it('strips speed and service_tier when fastMode is standard even with preserveExisting', () => {
+    const anthropic = applyRelayRequestOptions(
+      { model: 'claude-sonnet-4-6', messages: [], speed: 'fast' },
+      {
+        protocol: 'anthropic',
+        upstreamPath: '/v1/messages',
+        fastMode: 'standard',
+        preserveExisting: true
+      }
+    )
+    expect(anthropic.modified).toBe(true)
+    expect(anthropic.body.speed).toBeUndefined()
+
+    const responses = applyRelayRequestOptions(
+      { model: 'gpt-6.2-sol', input: 'hi', service_tier: 'priority' },
+      {
+        protocol: 'openai',
+        upstreamPath: '/v1/responses',
+        fastMode: 'standard',
+        preserveExisting: true
+      }
+    )
+    expect(responses.modified).toBe(true)
+    expect(responses.body.service_tier).toBeUndefined()
+  })
 })

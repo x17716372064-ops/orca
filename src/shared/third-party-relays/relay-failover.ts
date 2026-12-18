@@ -253,7 +253,7 @@ export function applyRelayRequestOptions(
     if (fastMode === 'fast' && (!preserve || next.speed === undefined)) {
       next.speed = 'fast'
       modified = true
-    } else if (fastMode === 'standard' && 'speed' in next && !preserve) {
+    } else if (fastMode === 'standard' && 'speed' in next) {
       delete next.speed
       modified = true
     }
@@ -277,7 +277,7 @@ export function applyRelayRequestOptions(
   if (fastMode === 'fast' && (!preserve || next.service_tier === undefined)) {
     next.service_tier = 'priority'
     modified = true
-  } else if (fastMode === 'standard' && 'service_tier' in next && !preserve) {
+  } else if (fastMode === 'standard' && 'service_tier' in next) {
     delete next.service_tier
     modified = true
   }
