@@ -96,4 +96,46 @@ describe('relay-bot-override', () => {
     })
     expect(resolved.rawSelectedModel).toBe('orca-relay:coco-gpt:gpt-6.2-sol')
   })
+
+  it('keeps official seed model when coexistWithOfficial is enabled on global binding', () => {
+    const config = {
+      ...createDefaultThirdPartyRelayConfig(),
+      masterEnabled: true,
+      profiles: [
+        {
+          id: 'coco-gpt',
+          name: 'coco-gpt',
+          protocol: 'openai' as const,
+          baseUrl: 'https://relay.example.com/v1',
+          authMode: 'openai-api-key' as const,
+          defaultModel: 'gpt-6.2-sol',
+          cachedModels: ['gpt-6.2-sol', 'gpt-6-luna'],
+          extraEnv: {},
+          extraArgs: [],
+          enabled: true,
+          updatedAt: 0
+        }
+      ],
+      bindings: {
+        codex: {
+          agentId: 'codex',
+          enabled: true,
+          profileId: 'coco-gpt',
+          profileIds: ['coco-gpt'],
+          coexistWithOfficial: true,
+          envOverrides: {},
+          argsOverride: []
+        }
+      }
+    }
+
+    const resolved = resolveFixedRelaySeedOptions(config, {
+      agentId: 'codex',
+      worktree: 'id:folder:ws-official-luna',
+      seedOptions: { model: 'gpt-6-luna', effort: 'max' }
+    })
+
+    expect(resolved.options).toEqual({ model: 'gpt-6-luna', effort: 'max' })
+    expect(resolved.rawSelectedModel).toBe('gpt-6-luna')
+  })
 })

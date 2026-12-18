@@ -71,6 +71,8 @@ export function useRelaySessionModelChoices(
         : [],
     [model.kind, relayContext?.agent, relayContext?.worktree, thirdPartyRelays]
   )
+  const rawModel =
+    model.fallbackModel ?? (model.kind.type === 'select' ? model.kind.currentValue : undefined)
   const configuredRelayModel = useMemo(() => {
     if (!relayContext?.agent || !thirdPartyRelays) {
       return null
@@ -84,6 +86,9 @@ export function useRelaySessionModelChoices(
     if (!resolved.shouldInject || !resolved.profile || resolved.autoFallbackToRelay) {
       return null
     }
+    if (resolved.coexistWithOfficial && rawModel && !parseRelayModelId(rawModel)) {
+      return null
+    }
     const targetModelId = (resolved.modelOverride || resolved.profile.defaultModel || '').trim()
     if (!targetModelId) {
       return null
@@ -93,19 +98,17 @@ export function useRelaySessionModelChoices(
         ? `orca-relay/${targetModelId}`
         : encodeRelayModelId(resolved.profile.id, targetModelId)
     return choices.some((c) => c.value === encoded) ? encoded : null
-  }, [relayContext?.agent, relayContext?.worktree, thirdPartyRelays, choices])
+  }, [relayContext?.agent, relayContext?.worktree, thirdPartyRelays, choices, rawModel])
 
   const currentValue = useMemo(() => {
-    const raw =
-      model.fallbackModel ?? (model.kind.type === 'select' ? model.kind.currentValue : undefined)
     if (pickedRelayModel && choices.some((c) => c.value === pickedRelayModel)) {
       return pickedRelayModel
     }
     if (configuredRelayModel) {
       return configuredRelayModel
     }
-    return raw
-  }, [model.fallbackModel, model.kind, pickedRelayModel, configuredRelayModel, choices])
+    return rawModel
+  }, [rawModel, pickedRelayModel, configuredRelayModel, choices])
 
   const selectModel = (value: string) => {
     const parsed = parseRelayModelId(value)

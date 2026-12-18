@@ -3,7 +3,10 @@ import { cn } from '@/lib/class-names'
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { resolveRelayConfigForLaunch } from '../../../../../shared/third-party-relays/relay-resolver'
+import {
+  parseRelayModelId,
+  resolveRelayConfigForLaunch
+} from '../../../../../shared/third-party-relays/relay-resolver'
 import type { AgentSessionTokenUsage } from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import type { NativeChatContextUsageSummary } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
@@ -145,6 +148,11 @@ export function NativeChatComposerLiveMetricsBar({
     candidateRepoId && useAppStore.getState().repos.some((repo) => repo.id === candidateRepoId)
       ? candidateRepoId
       : null
+  const modelOpt = sessionOptionsSnapshot?.find((o) => o.id === 'model')
+  const reportedOrCurrentModel =
+    modelOpt?.kind.type === 'select'
+      ? (modelOpt.kind.reportedValue ?? modelOpt.kind.currentValue)
+      : null
   const resolvedRelay =
     !routeModel && agent && relays
       ? resolveRelayConfigForLaunch(relays, {
@@ -153,8 +161,16 @@ export function NativeChatComposerLiveMetricsBar({
           projectId
         })
       : null
+  const coexistPrefersOfficial = Boolean(
+    resolvedRelay?.coexistWithOfficial &&
+    reportedOrCurrentModel &&
+    !parseRelayModelId(reportedOrCurrentModel)
+  )
   const configuredRelayModel =
-    resolvedRelay?.shouldInject && resolvedRelay.profile && !resolvedRelay.autoFallbackToRelay
+    !coexistPrefersOfficial &&
+    resolvedRelay?.shouldInject &&
+    resolvedRelay.profile &&
+    !resolvedRelay.autoFallbackToRelay
       ? (resolvedRelay.modelOverride || resolvedRelay.profile.defaultModel || '').trim() || null
       : null
   const fallbackSourceTag = routeState?.profileId
@@ -162,13 +178,7 @@ export function NativeChatComposerLiveMetricsBar({
     : configuredRelayModel && resolvedRelay?.profile
       ? resolvedRelay.profile.name || '中转'
       : null
-  const modelOpt = sessionOptionsSnapshot?.find((o) => o.id === 'model')
-  const fallbackModel =
-    routeModel ??
-    configuredRelayModel ??
-    (modelOpt?.kind.type === 'select'
-      ? (modelOpt.kind.reportedValue ?? modelOpt.kind.currentValue)
-      : null)
+  const fallbackModel = routeModel ?? configuredRelayModel ?? reportedOrCurrentModel
   const snapshot = useSessionLiveMetrics(
     room || editSession || launchPrompt ? undefined : sessionId
   )

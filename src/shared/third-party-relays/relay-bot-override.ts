@@ -3,6 +3,7 @@ import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { createDefaultThirdPartyRelayConfig } from './relay-presets'
 import {
   encodeRelayModelId,
+  parseRelayModelId,
   resolveRelayConfigForLaunch,
   stripRelayModelPrefix
 } from './relay-resolver'
@@ -91,26 +92,20 @@ export function resolveFixedRelaySeedOptions(
     candidateRepoId && args.repos?.some((repo) => repo.id === candidateRepoId)
       ? candidateRepoId
       : null
-  const explicitResolved = args.explicitModel
-    ? resolveRelayConfigForLaunch(relayConfig, {
-        agentId: args.agentId,
-        workspaceId: normalizedWorkspaceId || null,
-        projectId,
-        selectedModel: args.explicitModel
-      })
-    : null
-  if (explicitResolved?.coexistWithOfficial && !explicitResolved.shouldInject) {
-    return {
-      options: seed?.model ? { ...seed, model: stripRelayModelPrefix(seed.model) } : seed,
-      rawSelectedModel: initialRawModel
-    }
-  }
+  const candidateModel = args.explicitModel ?? seed?.model ?? null
+  const candidateParsed = candidateModel ? parseRelayModelId(candidateModel) : null
   const resolved = resolveRelayConfigForLaunch(relayConfig, {
     agentId: args.agentId,
     workspaceId: normalizedWorkspaceId || null,
     projectId,
-    selectedModel: null
+    selectedModel: candidateParsed ? candidateModel : null
   })
+  if (resolved.coexistWithOfficial && candidateModel && !candidateParsed) {
+    return {
+      options: seed?.model ? { ...seed, model: stripRelayModelPrefix(seed.model) } : seed,
+      rawSelectedModel: candidateModel
+    }
+  }
   if (resolved.shouldInject && resolved.profile && !resolved.autoFallbackToRelay) {
     const targetModel = stripRelayModelPrefix(
       resolved.modelOverride || resolved.profile.defaultModel || ''
