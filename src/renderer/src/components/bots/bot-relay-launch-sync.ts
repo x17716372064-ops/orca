@@ -2,21 +2,17 @@ import { botTarget } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import type { Bot } from '../../../../shared/bot-types'
-import { createDefaultThirdPartyRelayConfig } from '../../../../shared/third-party-relays/relay-presets'
+import {
+  applyCreatedBotRelayOverrideToConfig,
+  type CreatedBotRelaySelection
+} from '../../../../shared/third-party-relays/relay-bot-override'
 import { parseRelayModelId } from '../../../../shared/third-party-relays/relay-resolution'
 import type {
   RelayEffortLevel,
   RelayFastMode
 } from '../../../../shared/third-party-relays/relay-types'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { buildUpdatedBotRelayConfig } from './settings-view/BotRelayPolicyGroup'
 
-export type CreatedBotRelaySelection = {
-  profileId: string
-  modelId: string
-  effort: RelayEffortLevel | null
-  fastMode: RelayFastMode | null
-}
+export type { CreatedBotRelaySelection }
 
 type LaunchPayload = {
   model?: string
@@ -92,22 +88,11 @@ export async function syncCreatedBotRelayOverride(
     return
   }
   const store = useAppStore.getState()
-  const config = store.settings?.thirdPartyRelays ?? createDefaultThirdPartyRelayConfig()
-  const scopeId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const nextConfig = buildUpdatedBotRelayConfig({
-    config,
+  const nextConfig = applyCreatedBotRelayOverrideToConfig(
+    store.settings?.thirdPartyRelays,
     bot,
-    scopeId,
-    currentOverride: undefined,
-    defaultProfileId: relaySelection.profileId,
-    nextMode: 'relay',
-    patch: {
-      profileId: relaySelection.profileId,
-      modelOverride: relaySelection.modelId,
-      fallbackEffort: relaySelection.effort,
-      fallbackFastMode: relaySelection.fastMode
-    }
-  })
+    relaySelection
+  )
   await store.updateSettingsOrThrow({ thirdPartyRelays: nextConfig })
   forgetHostModelCatalogSnapshots(botTarget(bot))
 }

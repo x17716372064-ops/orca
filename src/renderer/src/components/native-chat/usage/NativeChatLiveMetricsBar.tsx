@@ -2,6 +2,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { useEffect, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { resolveRelayConfigForLaunch } from '../../../../../shared/third-party-relays/relay-resolver'
 import type { AgentSessionTokenUsage } from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import type { NativeChatContextUsageSummary } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
@@ -93,6 +94,8 @@ export function NativeChatComposerLiveMetricsBar({
   launchPrompt,
   sessionOptionsSnapshot,
   sessionId,
+  agent,
+  worktreeId,
   isWorking,
   contextUsage
 }: {
@@ -101,6 +104,8 @@ export function NativeChatComposerLiveMetricsBar({
   launchPrompt?: unknown
   sessionOptionsSnapshot?: readonly SessionOptionDescriptor[]
   sessionId?: string
+  agent?: string
+  worktreeId?: string | null
   isWorking?: boolean
   contextUsage?: NativeChatContextUsageSummary | null
 }): React.JSX.Element | null {
@@ -123,9 +128,21 @@ export function NativeChatComposerLiveMetricsBar({
       cancelled = true
     }
   }, [sessionId, relays, room, editSession, launchPrompt])
+  const resolvedRelay =
+    !routeModel && agent && relays
+      ? resolveRelayConfigForLaunch(relays, {
+          agentId: agent,
+          workspaceId: worktreeId ?? null
+        })
+      : null
+  const configuredRelayModel =
+    resolvedRelay?.shouldInject && resolvedRelay.profile && !resolvedRelay.autoFallbackToRelay
+      ? (resolvedRelay.modelOverride || resolvedRelay.profile.defaultModel || '').trim() || null
+      : null
   const modelOpt = sessionOptionsSnapshot?.find((o) => o.id === 'model')
   const fallbackModel =
     routeModel ??
+    configuredRelayModel ??
     (modelOpt?.kind.type === 'select'
       ? (modelOpt.kind.reportedValue ?? modelOpt.kind.currentValue)
       : null)

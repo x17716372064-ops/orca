@@ -64,6 +64,15 @@ export const BotCreate = lazyZodSchema(() =>
     avatarOutfit: BotStoredOutfitSchema.optional(),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. */
     projectId: z.string().min(1).max(256).optional(),
+    /** Optional initial third-party relay selection applied atomically on the host when created. */
+    relaySelection: z
+      .object({
+        profileId: z.string().min(1).max(128),
+        modelId: z.string().min(1).max(256),
+        effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).nullable(),
+        fastMode: z.enum(['fast', 'standard']).nullable()
+      })
+      .optional(),
     /** Workspaces the owner made it for: its first turn offers to take them over. */
     handOff: HandedWorkspaces.optional(),
     /** Made in Hand to bot: its first turn is the hand-over (`bots.takeOver`), sent once the workspace moved. */

@@ -354,7 +354,11 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     const workspaceFooter =
       editSession || launchPrompt ? undefined : (
-        <NativeChatComposerPaneFooter terminalTabId={terminalTabId} structuredTransport={structuredTransport} isWorking={isWorking} />
+        <NativeChatComposerPaneFooter
+          terminalTabId={terminalTabId}
+          structuredTransport={structuredTransport}
+          isWorking={isWorking}
+        />
       )
     const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
     const contextUsage = useNativeChatContextUsageSummary(structuredTransport)
@@ -406,7 +410,23 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             contextUsage={contextUsage}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
-            liveMetricsBar={<NativeChatComposerPaneMetrics room={room} editSession={editSession} launchPrompt={launchPrompt} sessionOptionsSnapshot={sessionOptions.snapshot} sessionId={structuredTransport?.sessionId} isWorking={isWorking} contextUsage={contextUsage} />}
+            liveMetricsBar={
+              <NativeChatComposerPaneMetrics
+                room={room}
+                editSession={editSession}
+                launchPrompt={launchPrompt}
+                sessionOptionsSnapshot={sessionOptions.snapshot}
+                sessionId={structuredTransport?.sessionId}
+                agent={sessionOptions.surface?.relayContext?.agent ?? agent}
+                worktreeId={
+                  sessionOptions.surface?.relayContext?.worktree ??
+                  structuredTransport?.worktreeId ??
+                  null
+                }
+                isWorking={isWorking}
+                contextUsage={contextUsage}
+              />
+            }
             {...{ agent, launchPrompt, workspaceFooter, imageAttachments }}
             {...fieldOverrides}
           />

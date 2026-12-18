@@ -196,6 +196,7 @@ export function ImportBotDialog({
           name: trimmedName,
           ...agentSetup.setup,
           launch: launchForCreate,
+          ...(relaySelection ? { relaySelection } : {}),
           avatar: picture.avatar,
           avatarColor: picture.avatarColor,
           avatarOutfit: picture.avatarOutfit,

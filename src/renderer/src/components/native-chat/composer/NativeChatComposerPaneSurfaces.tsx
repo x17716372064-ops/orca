@@ -15,6 +15,8 @@ type PaneMetricsProps = Pick<
 > & {
   sessionOptionsSnapshot: SessionOptionDescriptor[]
   sessionId: string | undefined
+  agent?: string
+  worktreeId?: string | null
   contextUsage: NativeChatContextUsageSummary | null
 }
 
@@ -38,6 +40,8 @@ export function NativeChatComposerPaneMetrics({
   launchPrompt,
   sessionOptionsSnapshot,
   sessionId,
+  agent,
+  worktreeId,
   isWorking,
   contextUsage
 }: PaneMetricsProps): React.JSX.Element {
@@ -48,6 +52,8 @@ export function NativeChatComposerPaneMetrics({
       launchPrompt={launchPrompt}
       sessionOptionsSnapshot={sessionOptionsSnapshot}
       sessionId={sessionId}
+      agent={agent}
+      worktreeId={worktreeId}
       isWorking={isWorking}
       contextUsage={contextUsage}
     />

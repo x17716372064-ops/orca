@@ -45,6 +45,8 @@ import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import { applyCreatedBotRelayOverrideToConfig } from '../../shared/third-party-relays/relay-bot-override'
+import { getThirdPartyRelayStore } from '../third-party-relays/relay-secret-store'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -162,6 +164,15 @@ export class BotController {
       const bot = await this.makeBot(store, input, origin)
       store.saveBot(bot)
       await persistBotStore(store)
+      const relayStore = input.relaySelection ? getThirdPartyRelayStore() : null
+      if (relayStore && input.relaySelection) {
+        const nextRelays = applyCreatedBotRelayOverrideToConfig(
+          relayStore.getSettings().thirdPartyRelays,
+          bot,
+          input.relaySelection
+        )
+        relayStore.updateSettings({ thirdPartyRelays: nextRelays }, { notifyListeners: true })
+      }
       this.deps.notifyBotsWritten(true)
       return bot
     })
