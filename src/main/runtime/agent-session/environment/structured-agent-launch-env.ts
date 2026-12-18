@@ -5,7 +5,6 @@ import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/env
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import {
   buildRelayLaunchInjection,
-  parseRelayModelId,
   resolveRelayConfigForLaunch
 } from '../../../../shared/third-party-relays/relay-env-builder'
 import {
@@ -77,24 +76,12 @@ export function structuredAgentLaunchEnv(
       projectId = candidateRepoId
     }
   }
-  const rawResolvedRelay = resolveRelayConfigForLaunch(settings.thirdPartyRelays, {
+  const resolvedRelay = resolveRelayConfigForLaunch(settings.thirdPartyRelays, {
     agentId: agent,
     workspaceId: normalizedWorkspaceId,
     projectId,
     selectedModel: selectedModel ?? null
   })
-  const resolvedRelay =
-    rawResolvedRelay.coexistWithOfficial &&
-    selectedModel?.trim() &&
-    !parseRelayModelId(selectedModel.trim())
-      ? {
-          ...rawResolvedRelay,
-          source: 'direct' as const,
-          shouldInject: false,
-          profile: null,
-          modelOverride: undefined
-        }
-      : rawResolvedRelay
   const sessionFailover =
     resolvedRelay.autoFallbackToRelay && !resolvedRelay.shouldInject
       ? getActiveSessionRelayFailover(sessionId)

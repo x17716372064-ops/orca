@@ -155,7 +155,11 @@ export function piRpcLaunchPart(
     const { env, command, prefixArgs } = await resolvePiRpcInvocation({
       accountDir: accountHome.path,
       resolveEnvironment: async () =>
-        overlayEnvironmentVariables(await basis.environment(), basis.launchEnv(), process.platform),
+        overlayEnvironmentVariables(
+          await basis.baseEnvironment(),
+          basis.launchEnv(),
+          process.platform
+        ),
       commandSettings: basis.commandSettings(),
       resolveCommand: deps.resolveCommand,
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,

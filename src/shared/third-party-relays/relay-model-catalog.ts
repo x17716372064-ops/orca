@@ -127,7 +127,10 @@ export function mergeThirdPartyRelayModelCatalog(
   const serviceTiersModel = existingModels.find((item) => Boolean(item.serviceTiers?.length))
   const supportsFastModeAny = existingModels.some((item) => item.supportsFastMode === true)
   const fallbackEffort = fallbackEffortsForAgent(target.agentId)
-  const coexist = Boolean(resolved.coexistWithOfficial)
+  const coexist =
+    resolved.source === 'global' ||
+    resolved.source === 'direct' ||
+    Boolean(resolved.coexistWithOfficial)
 
   const relayOptions: AgentSessionModelOption[] = relayItems.map((entry) => {
     const matched = existingModels.find((item) => item.id === entry.rawModelId)

@@ -92,11 +92,11 @@ export function RelayAgentBindingsTab({
                       '官方优先兜底'
                     )}
                   </Badge>
-                ) : binding.enabled && binding.coexistWithOfficial ? (
+                ) : binding.enabled ? (
                   <Badge variant="secondary">
                     {t(
                       'auto.components.settings.accounts.relays.RelayAgentBindingsTab.c47565b88e',
-                      '共存模式'
+                      '按模型分流'
                     )}
                   </Badge>
                 ) : null}
@@ -244,11 +244,11 @@ export function RelayAgentBindingsTab({
                   }}
                 />
               )}
-              {binding.coexistWithOfficial && selectedIds.length === 0 ? (
+              {binding.enabled && selectedIds.length === 0 ? (
                 <p className="text-[11px] text-status-warning">
                   {t(
                     'auto.components.settings.accounts.relays.RelayAgentBindingsTab.1bb42c94cf',
-                    '已开启共存模式，请至少勾选上方一个中转站，否则模型列表中不会出现中转模型。'
+                    '请至少勾选上方一个中转站，否则模型列表中不会出现中转模型。'
                   )}
                 </p>
               ) : null}
@@ -279,20 +279,12 @@ export function RelayAgentBindingsTab({
 
             <div className="flex items-center justify-between gap-2">
               {agentId !== 'dsh' ? (
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Switch
-                    checked={Boolean(binding.coexistWithOfficial)}
-                    onCheckedChange={(checked) => {
-                      void onUpdateBinding(agentId, { coexistWithOfficial: checked })
-                    }}
-                  />
-                  <span>
-                    {t(
-                      'auto.components.settings.accounts.relays.RelayAgentBindingsTab.7c4262ee1c',
-                      '共存模式：仅选中转模型时走中转（官方模型直连官方）'
-                    )}
-                  </span>
-                </label>
+                <span className="text-[11px] text-muted-foreground">
+                  {t(
+                    'auto.components.settings.accounts.relays.RelayAgentBindingsTab.7c4262ee1c',
+                    '默认按所选模型分流：选官方模型直连官方，选中转模型走中转'
+                  )}
+                </span>
               ) : (
                 <span className="text-[11px] text-muted-foreground">
                   {t(

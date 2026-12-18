@@ -86,9 +86,6 @@ export function useRelaySessionModelChoices(
     if (!resolved.shouldInject || !resolved.profile || resolved.autoFallbackToRelay) {
       return null
     }
-    if (resolved.coexistWithOfficial && rawModel && !parseRelayModelId(rawModel)) {
-      return null
-    }
     const targetModelId = (resolved.modelOverride || resolved.profile.defaultModel || '').trim()
     if (!targetModelId) {
       return null
@@ -98,7 +95,7 @@ export function useRelaySessionModelChoices(
         ? `orca-relay/${targetModelId}`
         : encodeRelayModelId(resolved.profile.id, targetModelId)
     return choices.some((c) => c.value === encoded) ? encoded : null
-  }, [relayContext?.agent, relayContext?.worktree, thirdPartyRelays, choices, rawModel])
+  }, [relayContext?.agent, relayContext?.worktree, thirdPartyRelays, choices])
 
   const currentValue = useMemo(() => {
     if (pickedRelayModel && choices.some((c) => c.value === pickedRelayModel)) {

@@ -10,10 +10,7 @@ import {
   findEnabledProfiles,
   findMatchingOverride,
   getBindingProfileIds,
-  normalizeModelToken,
   parseRelayModelId,
-  profileDeclaresAnyModels,
-  profileHasModel,
   RELAY_MODEL_PREFIX,
   stripRelayModelPrefix
 } from './relay-resolution'
@@ -104,49 +101,21 @@ function buildMatchedResolution(
     }
   }
 
-  const picked = selectedModel?.trim()
-  if (picked) {
-    const normPicked = normalizeModelToken(picked)
-    const matchingProfile = profiles.find((p) =>
-      profileHasModel(p, entry.modelOverride, normPicked)
-    )
-    if (matchingProfile) {
-      return {
-        source,
-        shouldInject: true,
-        profile: matchingProfile,
-        profiles,
-        coexistWithOfficial: Boolean(entry.coexistWithOfficial),
-        autoFallbackToRelay,
-        fallbackProfileId,
-        fallbackModel,
-        fallbackEffort,
-        fallbackFastMode,
-        modelOverride: picked,
-        envOverrides: entry.envOverrides ?? {},
-        argsOverride: entry.argsOverride ?? [],
-        reason
-      }
-    }
-    if (
-      entry.coexistWithOfficial &&
-      profiles.some((p) => profileDeclaresAnyModels(p, entry.modelOverride))
-    ) {
-      return {
-        source: 'direct',
-        shouldInject: false,
-        profile: null,
-        profiles,
-        coexistWithOfficial: true,
-        autoFallbackToRelay,
-        fallbackProfileId,
-        fallbackModel,
-        fallbackEffort,
-        fallbackFastMode,
-        envOverrides: {},
-        argsOverride: [],
-        reason: '共存模式：所选为官方模型，直连官方'
-      }
+  if (source === 'global') {
+    return {
+      source: 'direct',
+      shouldInject: false,
+      profile: null,
+      profiles,
+      coexistWithOfficial: true,
+      autoFallbackToRelay,
+      fallbackProfileId,
+      fallbackModel,
+      fallbackEffort,
+      fallbackFastMode,
+      envOverrides: {},
+      argsOverride: [],
+      reason: '按所选模型分流：未选中转模型，直连官方'
     }
   }
 

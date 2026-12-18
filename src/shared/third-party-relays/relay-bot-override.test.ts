@@ -97,7 +97,7 @@ describe('relay-bot-override', () => {
     expect(resolved.rawSelectedModel).toBe('orca-relay:coco-gpt:gpt-6.2-sol')
   })
 
-  it('keeps official seed model when coexistWithOfficial is enabled on global binding', () => {
+  it('keeps official seed model on global binding regardless of coexistWithOfficial flag', () => {
     const config = {
       ...createDefaultThirdPartyRelayConfig(),
       masterEnabled: true,
@@ -122,7 +122,7 @@ describe('relay-bot-override', () => {
           enabled: true,
           profileId: 'coco-gpt',
           profileIds: ['coco-gpt'],
-          coexistWithOfficial: true,
+          coexistWithOfficial: false,
           envOverrides: {},
           argsOverride: []
         }

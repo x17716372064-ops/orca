@@ -284,4 +284,59 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+
+  it('ignores polluted basis.environment relay variables when official launch uses clean baseEnvironment', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'codex-official-clean-env-'))
+    const accountHome = join(root, 'account')
+    const repo = join(root, 'repo')
+    mkdirSync(accountHome, { recursive: true })
+    mkdirSync(repo, { recursive: true })
+    try {
+      const record = {
+        ...agentSessionRecordFixture(),
+        provider: 'codex',
+        providerHandleChain: [],
+        accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountHome)
+      }
+      const resolved = await codexStructuredLaunchPart({
+        resolveLaunchArgs: () => [],
+        savedSession: { hasProviderTurn: async () => false },
+        resolveCommand: () => ({ command: 'codex', prefixArgs: [] })
+      })(
+        {
+          record,
+          launchDirectory: async () => repo,
+          baseEnvironment: async () => ({ PATH: '/usr/bin' }),
+          launchEnv: () => ({}),
+          environment: async () => ({
+            PATH: '/usr/bin',
+            OPENAI_BASE_URL: 'https://www.sub-coco.org',
+            OPENAI_API_KEY: 'sk-polluted-relay-key'
+          }),
+          visuals: async () => null,
+          instructions: async () => null,
+          toolServers: async () => SessionMcpTools.none,
+          linkedSkills: async () => NO_LINKED_SKILLS,
+          ownSkills: async () => [],
+          linkedSkillsRefused: () => {},
+          commandSettings: () => ({}),
+          readOnly: null,
+          toolFree: false
+        },
+        {
+          sessionId: record.sessionId,
+          workspaceId: record.location.workspaceId,
+          hostId: record.location.executionHostId,
+          agent: 'codex',
+          providerHandle: null
+        }
+      )
+
+      expect(resolved.env.OPENAI_BASE_URL).toBeUndefined()
+      expect(resolved.env.OPENAI_API_KEY).toBeUndefined()
+      expect(resolved.launch.args).not.toContain('model_provider="orca_relay"')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })

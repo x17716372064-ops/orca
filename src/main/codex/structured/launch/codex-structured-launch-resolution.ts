@@ -162,7 +162,11 @@ export function codexStructuredLaunchPart(
     const { record } = basis
     const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
     const effectiveEnvironment = async (): Promise<NodeJS.ProcessEnv> =>
-      overlayEnvironmentVariables(await basis.environment(), basis.launchEnv(), process.platform)
+      overlayEnvironmentVariables(
+        await basis.baseEnvironment(),
+        basis.launchEnv(),
+        process.platform
+      )
     const { command, prefixArgs, configuredProgram } = await resolveCodexStructuredInvocation({
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,

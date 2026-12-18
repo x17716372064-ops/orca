@@ -100,12 +100,6 @@ export function resolveFixedRelaySeedOptions(
     projectId,
     selectedModel: candidateParsed ? candidateModel : null
   })
-  if (resolved.coexistWithOfficial && candidateModel && !candidateParsed) {
-    return {
-      options: seed?.model ? { ...seed, model: stripRelayModelPrefix(seed.model) } : seed,
-      rawSelectedModel: candidateModel
-    }
-  }
   if (resolved.shouldInject && resolved.profile && !resolved.autoFallbackToRelay) {
     const targetModel = stripRelayModelPrefix(
       resolved.modelOverride || resolved.profile.defaultModel || ''

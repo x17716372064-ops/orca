@@ -3,10 +3,7 @@ import { cn } from '@/lib/class-names'
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  parseRelayModelId,
-  resolveRelayConfigForLaunch
-} from '../../../../../shared/third-party-relays/relay-resolver'
+import { resolveRelayConfigForLaunch } from '../../../../../shared/third-party-relays/relay-resolver'
 import type { AgentSessionTokenUsage } from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import type { NativeChatContextUsageSummary } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
@@ -161,16 +158,8 @@ export function NativeChatComposerLiveMetricsBar({
           projectId
         })
       : null
-  const coexistPrefersOfficial = Boolean(
-    resolvedRelay?.coexistWithOfficial &&
-    reportedOrCurrentModel &&
-    !parseRelayModelId(reportedOrCurrentModel)
-  )
   const configuredRelayModel =
-    !coexistPrefersOfficial &&
-    resolvedRelay?.shouldInject &&
-    resolvedRelay.profile &&
-    !resolvedRelay.autoFallbackToRelay
+    resolvedRelay?.shouldInject && resolvedRelay.profile && !resolvedRelay.autoFallbackToRelay
       ? (resolvedRelay.modelOverride || resolvedRelay.profile.defaultModel || '').trim() || null
       : null
   const fallbackSourceTag = routeState?.profileId

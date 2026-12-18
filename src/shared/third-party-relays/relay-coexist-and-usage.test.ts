@@ -74,13 +74,34 @@ describe('coexist mode & dsh isolation', () => {
     expect(resolved.source).toBe('direct')
   })
 
-  it('injects relay when coexistWithOfficial is enabled and relay model is selected', () => {
-    const resolved = resolveRelayConfigForLaunch(BASE_CONFIG, {
+  it('injects relay only when encoded relay model is selected on global binding, and keeps official/unselected direct', () => {
+    const relayRes = resolveRelayConfigForLaunch(BASE_CONFIG, {
       agentId: 'claude',
-      selectedModel: 'claude-sonnet-4-6-relay'
+      selectedModel: encodeRelayModelId('p-claude', 'claude-sonnet-4-6-relay')
     })
-    expect(resolved.shouldInject).toBe(true)
-    expect(resolved.profile?.id).toBe('p-claude')
+    expect(relayRes.shouldInject).toBe(true)
+    expect(relayRes.profile?.id).toBe('p-claude')
+    expect(relayRes.modelOverride).toBe('claude-sonnet-4-6-relay')
+
+    const nonCoexistConfig: ThirdPartyRelayConfig = {
+      ...BASE_CONFIG,
+      bindings: {
+        ...BASE_CONFIG.bindings,
+        claude: {
+          ...BASE_CONFIG.bindings.claude,
+          coexistWithOfficial: false
+        }
+      }
+    }
+    expect(
+      resolveRelayConfigForLaunch(nonCoexistConfig, {
+        agentId: 'claude',
+        selectedModel: 'claude-sonnet-4-6-relay'
+      }).shouldInject
+    ).toBe(false)
+    expect(resolveRelayConfigForLaunch(nonCoexistConfig, { agentId: 'claude' }).shouldInject).toBe(
+      false
+    )
   })
 
   it('does not inject global DEEPSEEK_BASE_URL or DEEPSEEK_API_KEY for dsh', () => {

@@ -141,7 +141,9 @@ export function withThirdPartyRelaySessionChoices(
       )
     }))
 
-  return resolved.coexistWithOfficial
+  return resolved.source === 'global' ||
+    resolved.source === 'direct' ||
+    resolved.coexistWithOfficial
     ? [...sanitizedChoices, ...relayChoices]
     : [...relayChoices, ...sanitizedChoices]
 }
