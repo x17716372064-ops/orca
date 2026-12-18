@@ -1,4 +1,4 @@
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   resolveOrcaManagedCodexHomePath,
@@ -12,8 +12,6 @@ const CODEX_PLUS_MARKERS = [
   'codex_plus_extensions',
   'cpx-gw-codex-'
 ]
-
-const CODEX_PLUS_FAKE_DEFAULT_MODELS = new Set(['gpt-6-luna', 'gpt-5.1-terra', 'gpt-5.2-astra'])
 
 function isTomlTableHeader(trimmedLine: string): boolean {
   return trimmedLine.startsWith('[') && !trimmedLine.startsWith('[[')
@@ -81,10 +79,6 @@ export function stripCodexPlusPollutionFromToml(tomlContent: string): string {
     if (/^openai_base_url\s*=/.test(lower) && lower.includes('127.0.0.1:57321')) {
       continue
     }
-    const modelMatch = trimmed.match(/^model\s*=\s*["']([^"']+)["']/)
-    if (modelMatch?.[1] && CODEX_PLUS_FAKE_DEFAULT_MODELS.has(modelMatch[1].trim().toLowerCase())) {
-      continue
-    }
 
     out.push(line)
   }
@@ -92,24 +86,44 @@ export function stripCodexPlusPollutionFromToml(tomlContent: string): string {
   return out.join('\n').replace(/\n{3,}/g, '\n\n')
 }
 
-async function copyFileIfChanged(srcPath: string, destPath: string): Promise<void> {
+export function stripCodexPlusAuthPollution(authJsonRaw: string): string {
+  try {
+    const parsed = JSON.parse(authJsonRaw) as Record<string, unknown>
+    if (
+      typeof parsed.OPENAI_API_KEY === 'string' &&
+      parsed.OPENAI_API_KEY.startsWith('cpx-gw-codex-') &&
+      (parsed.auth_mode === 'chatgpt' || Boolean(parsed.tokens))
+    ) {
+      return JSON.stringify({ ...parsed, OPENAI_API_KEY: null }, null, 2)
+    }
+  } catch {
+    // Non-JSON or malformed auth; keep as-is.
+  }
+  return authJsonRaw
+}
+
+async function syncSanitizedAuthJson(srcPath: string, destPath: string): Promise<void> {
   try {
     const srcStat = await stat(srcPath)
     if (!srcStat.isFile()) {
       return
     }
-    const srcBytes = await readFile(srcPath)
-    try {
-      const destBytes = await readFile(destPath)
-      if (Buffer.compare(srcBytes, destBytes) === 0) {
-        return
-      }
-    } catch {
-      // Destination missing or unreadable; write it.
-    }
-    await writeFile(destPath, srcBytes)
+    const raw = await readFile(srcPath, 'utf8')
+    await writeTextIfChanged(destPath, stripCodexPlusAuthPollution(raw))
   } catch {
-    // Source file absent; ignore.
+    // Source auth.json absent; ignore.
+  }
+}
+
+async function removePollutedModelsCacheIfNeeded(sanitizedHome: string): Promise<void> {
+  const cachePath = join(sanitizedHome, 'models_cache.json')
+  try {
+    const content = await readFile(cachePath, 'utf8')
+    if (/(?:coco\*|ChatGPT Team|（自动）|\(自动\))/i.test(content)) {
+      await rm(cachePath, { force: true })
+    }
+  } catch {
+    // No models_cache.json; ignore.
   }
 }
 
@@ -147,7 +161,8 @@ export async function ensureSanitizedCodexHomeIfPolluted(
 
   const cleanedToml = stripCodexPlusPollutionFromToml(sourceToml)
   await writeTextIfChanged(join(sanitizedHome, 'config.toml'), cleanedToml)
-  await copyFileIfChanged(join(sourceHomePath, 'auth.json'), join(sanitizedHome, 'auth.json'))
+  await syncSanitizedAuthJson(join(sourceHomePath, 'auth.json'), join(sanitizedHome, 'auth.json'))
+  await removePollutedModelsCacheIfNeeded(sanitizedHome)
   syncSystemCodexResourcesIntoManagedHome(sanitizedHome)
   return sanitizedHome
 }

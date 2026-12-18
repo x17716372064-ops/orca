@@ -7,7 +7,8 @@ const EFFORT_RANK: ReadonlyMap<string, number> = new Map([
   ['high', 4],
   ['xhigh', 5],
   ['max', 6],
-  ['ultra', 7]
+  ['ultra', 7],
+  ['persistent', 8]
 ])
 
 /** Every effort level Orca knows by name, weakest first. */

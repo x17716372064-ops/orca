@@ -27,15 +27,16 @@ describe('relay prefix stripping and codex++ sanitizer', () => {
       { id: 'gpt-6.1-sol', displayName: 'GPT-6.1-Sol（自动）' },
       { id: 'GPT-6.1-Sol (coco*0.04)', label: 'GPT-6.1-Sol (coco*0.04)' },
       { id: 'GPT-6.3-Astra (ChatGPT Team)', label: 'GPT-6.3-Astra (ChatGPT Team)' },
-      { id: 'gpt-5.1-terra', label: 'GPT-5.1 Terra' },
-      { id: 'gpt-5.2-astra', label: 'GPT-5.2-Astra' },
-      { id: 'gpt-6-luna', label: 'gpt-6-luna' },
+      { id: 'gpt-6-luna', label: 'GPT-6-Luna' },
+      { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
       { id: 'orca-relay:p1:gpt-6.3-astra', label: 'gpt-6.3-astra · coco-gpt' }
     ]
     const clean = filterCodexPlusPollutedModels(models)
     expect(clean.map((m) => m.id)).toEqual([
       'gpt-5.4',
       'gpt-5.3-codex',
+      'gpt-6-luna',
+      'gpt-6.1-terra',
       'orca-relay:p1:gpt-6.3-astra'
     ])
   })

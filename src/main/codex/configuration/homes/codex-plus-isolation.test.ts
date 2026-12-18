@@ -44,7 +44,7 @@ describe('codex-plus-isolation', () => {
     expect(clean).not.toContain('codex-plus-gateway')
     expect(clean).not.toContain('127.0.0.1:57321')
     expect(clean).not.toContain('codex_plus_extensions')
-    expect(clean).not.toContain('gpt-6-luna')
+    expect(clean).toContain('model = "gpt-6-luna"')
     expect(clean).toContain('sandbox_mode = "danger-full-access"')
     expect(clean).toContain('model_reasoning_effort = "high"')
     expect(clean).toContain('trust_level = "trusted"')
@@ -63,7 +63,15 @@ describe('codex-plus-isolation', () => {
       'model_reasoning_effort = "medium"'
     ].join('\n')
     await writeFile(join(sourceHome, 'config.toml'), rawToml, 'utf8')
-    await writeFile(join(sourceHome, 'auth.json'), '{"token":"secret"}', 'utf8')
+    await writeFile(
+      join(sourceHome, 'auth.json'),
+      JSON.stringify({
+        auth_mode: 'chatgpt',
+        OPENAI_API_KEY: 'cpx-gw-codex-123',
+        tokens: { a: 1 }
+      }),
+      'utf8'
+    )
 
     const resultHome = await ensureSanitizedCodexHomeIfPolluted(sourceHome, targetHome)
     expect(resultHome).toBe(targetHome)
@@ -73,7 +81,8 @@ describe('codex-plus-isolation', () => {
     expect(sanitizedToml).not.toContain('127.0.0.1:57321')
     expect(sanitizedToml).not.toContain('codex-plus-gateway')
     expect(sanitizedToml).toContain('model_reasoning_effort = "medium"')
-    expect(await readFile(join(targetHome, 'auth.json'), 'utf8')).toBe('{"token":"secret"}')
+    const sanitizedAuth = JSON.parse(await readFile(join(targetHome, 'auth.json'), 'utf8'))
+    expect(sanitizedAuth).toEqual({ auth_mode: 'chatgpt', OPENAI_API_KEY: null, tokens: { a: 1 } })
   })
 
   it('returns sourceHome directly when config.toml is clean', async () => {
