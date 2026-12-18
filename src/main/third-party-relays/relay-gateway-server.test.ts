@@ -1,4 +1,5 @@
 import http from 'node:http'
+import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ensureRelayGatewayPort,
@@ -6,6 +7,7 @@ import {
   stopRelayGatewayForTest,
   updateGatewaySessionRoute
 } from './relay-gateway-server'
+import { pipeWebResponse } from './relay-gateway-stream'
 import {
   clearOfficialCooldownsForTest,
   setOfficialUpstreamOverridesForTest
@@ -548,6 +550,88 @@ describe('relay gateway server', () => {
     } finally {
       setThirdPartyRelayStore(null)
       await up.close()
+    }
+  })
+
+  it('retries once on transient upstream 502 before first byte', async () => {
+    let calls = 0
+    const srv = http.createServer((_req, res) => {
+      calls += 1
+      if (calls === 1) {
+        res.writeHead(502, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ error: { message: 'temporary bad gateway' } }))
+        return
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, attempt: calls }))
+    })
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve))
+    const upUrl = `http://127.0.0.1:${addressPort(srv)}`
+    try {
+      const profile: RelayProfile = {
+        id: 'p1',
+        name: 'Coco',
+        protocol: 'openai',
+        baseUrl: upUrl,
+        authMode: 'openai-api-key',
+        defaultModel: 'gpt-6.2-sol',
+        extraEnv: {},
+        extraArgs: [],
+        enabled: true,
+        cachedModels: ['gpt-6.2-sol'],
+        updatedAt: 1
+      }
+      registerGatewayRoute('sess-transient-502', {
+        agentId: 'codex',
+        protocol: 'openai',
+        activeProfileId: 'p1',
+        activeModelId: 'gpt-6.2-sol',
+        autoFallbackToRelay: false,
+        fallbackProfileId: null,
+        fallbackModel: null,
+        profiles: [profile]
+      })
+      const port = await ensureRelayGatewayPort()
+      const res = await fetch(`http://127.0.0.1:${port}/r/sess-transient-502/v1/responses`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'gpt-6.2-sol', input: 'hi' })
+      })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ ok: true, attempt: 2 })
+      expect(calls).toBe(2)
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()))
+    }
+  })
+
+  it('safely ends response without uncaughtException when upstream stream errors mid-flight', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"ok":true}\n\n'))
+      },
+      pull(controller) {
+        controller.error(new TypeError('terminated'))
+      }
+    })
+    const fakeResponse = new Response(stream, {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' }
+    })
+    const streamRes = new PassThrough()
+    const mockRes = streamRes as unknown as http.ServerResponse
+    mockRes.writeHead = (() => mockRes) as unknown as http.ServerResponse['writeHead']
+
+    const uncaught: unknown[] = []
+    const onUncaught = (err: unknown) => uncaught.push(err)
+    process.on('uncaughtException', onUncaught)
+    try {
+      pipeWebResponse(fakeResponse, mockRes)
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      expect(uncaught).toEqual([])
+      expect(mockRes.writableEnded).toBe(true)
+    } finally {
+      process.off('uncaughtException', onUncaught)
     }
   })
 })

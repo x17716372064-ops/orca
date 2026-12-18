@@ -105,8 +105,8 @@ async function handleGatewayRequest(
 
   const requestStartedAt = Date.now()
   const controller = new AbortController()
-  req.on('close', () => {
-    if (!res.writableEnded) {
+  res.on('close', () => {
+    if (!res.writableFinished) {
       controller.abort()
     }
   })
@@ -217,11 +217,16 @@ async function handleGatewayRequest(
       }
     })
   } catch (error) {
+    const message =
+      error instanceof Error && error.message ? error.message : 'Relay gateway upstream error'
     if (!res.headersSent) {
       res.writeHead(502, { 'content-type': 'application/json' })
       res.end(
         JSON.stringify({
-          error: error instanceof Error ? error.message : 'Relay gateway upstream error'
+          error: {
+            message,
+            type: 'gateway_error'
+          }
         })
       )
     } else if (!res.writableEnded) {
@@ -242,6 +247,9 @@ export async function ensureRelayGatewayPort(): Promise<number> {
     const srv = http.createServer((req, res) => {
       void handleGatewayRequest(req, res)
     })
+    srv.requestTimeout = 0
+    srv.timeout = 0
+    srv.headersTimeout = 60_000
     srv.on('error', (err) => {
       startingPromise = null
       reject(err)

@@ -5,6 +5,7 @@ import {
   isUnsupportedRelayOptionError,
   stripRelayRequestOptions
 } from '../../shared/third-party-relays/relay-failover'
+import { relayGatewayFetch } from './relay-gateway-fetch'
 
 function toNodeReadable(body: ReadableStream<Uint8Array>): Readable {
   return Readable.from(
@@ -52,7 +53,7 @@ export async function fetchWithOptionAutoStrip(args: {
   response: Response
   bufferedError?: { status: number; headers: Record<string, string | string[]>; buffer: Buffer }
 }> {
-  const response = await fetch(args.url, {
+  const response = await relayGatewayFetch(args.url, {
     method: args.method,
     headers: args.headers,
     body: args.body ? new Uint8Array(args.body) : undefined,
@@ -79,7 +80,7 @@ export async function fetchWithOptionAutoStrip(args: {
       'utf8'
     )
   }
-  const retryRes = await fetch(args.url, {
+  const retryRes = await relayGatewayFetch(args.url, {
     method: args.method,
     headers: args.headers,
     body: strippedBody ? new Uint8Array(strippedBody) : undefined,
@@ -109,6 +110,26 @@ export function pipeWebResponse(
   res.writeHead(upstreamRes.status, filterUpstreamResponseHeaders(upstreamRes))
   if (upstreamRes.body) {
     const nodeStream = toNodeReadable(upstreamRes.body)
+    let closed = false
+    const cleanup = () => {
+      if (closed) {
+        return
+      }
+      closed = true
+      if (!nodeStream.destroyed) {
+        nodeStream.destroy()
+      }
+      if (!res.writableEnded) {
+        res.end()
+      }
+    }
+    nodeStream.on('error', cleanup)
+    res.on('error', cleanup)
+    res.on('close', () => {
+      if (!res.writableFinished) {
+        cleanup()
+      }
+    })
     if (onFirstByte) {
       let fired = false
       nodeStream.on('data', () => {

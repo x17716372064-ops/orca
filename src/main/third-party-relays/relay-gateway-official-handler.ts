@@ -10,6 +10,7 @@ import type {
   RelayFastMode,
   RelayProfile
 } from '../../shared/third-party-relays/relay-types'
+import { relayGatewayFetch } from './relay-gateway-fetch'
 import { fetchWithOptionAutoStrip, pipePeekedSseResponse } from './relay-gateway-stream'
 import {
   buildFallbackRequestPayload,
@@ -225,7 +226,7 @@ export async function forwardOfficialWithFailover(args: {
   const officialUrl = buildUpstreamUrl(resolveOfficialUpstreamBase(route.protocol), upstreamPath)
   let officialRes: Response
   try {
-    officialRes = await fetch(officialUrl, {
+    officialRes = await relayGatewayFetch(officialUrl, {
       method,
       headers,
       body: args.bodyToSend ? new Uint8Array(args.bodyToSend) : undefined,
@@ -251,7 +252,7 @@ export async function forwardOfficialWithFailover(args: {
       const retryHeaders = { ...headers }
       delete retryHeaders['content-encoding']
       delete retryHeaders['Content-Encoding']
-      const retryRes = await fetch(officialUrl, {
+      const retryRes = await relayGatewayFetch(officialUrl, {
         method,
         headers: retryHeaders,
         body: new Uint8Array(retryBody),
