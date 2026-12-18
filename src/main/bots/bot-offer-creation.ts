@@ -2,6 +2,8 @@
 // card's bot and the proposer's record of it are saved together; an install that follows (a template's
 // package) is part of the same step, so other callers wait for it, and a failed one reopens the card.
 import type { Bot } from '../../shared/bot-types'
+import { applyCreatedBotRelayOverrideToConfig } from '../../shared/third-party-relays/relay-bot-override'
+import { getThirdPartyRelayStore } from '../third-party-relays/relay-secret-store'
 import { withAcceptedOffer } from '../../shared/bots/bot-proposal'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
 import { botOfferSourceKey } from '../../shared/rpc-contract/bot-remote-offer-params'
@@ -91,6 +93,15 @@ export function botOfferCreation(deps: BotOfferCreationDeps) {
         updatedAt: Date.now()
       })
       await saved(store)
+      const relayStore = input.relaySelection ? getThirdPartyRelayStore() : null
+      if (relayStore && input.relaySelection) {
+        const nextRelays = applyCreatedBotRelayOverrideToConfig(
+          relayStore.getSettings().thirdPartyRelays,
+          bot,
+          input.relaySelection
+        )
+        relayStore.updateSettings({ thirdPartyRelays: nextRelays }, { notifyListeners: true })
+      }
       return { bot, existing: false }
     })
 

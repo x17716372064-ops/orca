@@ -177,20 +177,22 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     await ensureRelayGatewayPort()
     const store = this.requireStore()
     const settings = store.getSettings()
-    const rawOptions = structuredLaunchSeedOptions(
+    const seededOptions = structuredLaunchSeedOptions(
       {
         ...settings,
         agentLaunchChoices: input.resumeFrom ? undefined : settings.agentLaunchChoices
       },
       input.agent
     )
+    const rawOptions = input.options ? { ...seededOptions, ...input.options } : seededOptions
     const { options: cleanOptions, rawSelectedModel } = resolveFixedRelaySeedOptions(
       'thirdPartyRelays' in settings ? settings.thirdPartyRelays : undefined,
       {
         agentId: input.agent,
         worktree: input.worktree,
         repos: store.getRepos?.(),
-        seedOptions: rawOptions
+        seedOptions: rawOptions,
+        explicitModel: input.options?.model
       }
     )
     const options = cleanOptions

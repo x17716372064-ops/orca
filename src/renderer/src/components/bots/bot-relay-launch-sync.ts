@@ -40,7 +40,11 @@ function toRelayFastMode(options: Record<string, string> | undefined): RelayFast
   if (!options) {
     return null
   }
-  if (options.fastMode === 'true' || options.serviceTier === 'priority') {
+  if (
+    options.fastMode === 'true' ||
+    options.serviceTier === 'fast' ||
+    options.serviceTier === 'priority'
+  ) {
     return 'fast'
   }
   if (options.fastMode === 'false' || options.serviceTier === 'default') {

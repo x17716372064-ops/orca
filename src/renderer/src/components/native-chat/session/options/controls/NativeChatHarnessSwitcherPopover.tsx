@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { stripRelayModelPrefix } from '../../../../../../../shared/third-party-relays/relay-resolver'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { useAppStore } from '@/store/index'
@@ -288,8 +289,18 @@ function HarnessSwitcherBody({
       const picked = choices
         ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...shownOptions } })
         : undefined
+      const rawPickedModel = picked?.model
+      const cleanPicked =
+        picked && rawPickedModel
+          ? { ...picked, model: stripRelayModelPrefix(rawPickedModel) }
+          : picked
       const label = entry && choices ? switchModelLabel(entry, choices) : undefined
-      lastSwitch.current = harnessSwitch.switchTo(agent, picked, label)
+      lastSwitch.current = harnessSwitch.switchTo(agent, cleanPicked, label).then((saved) => {
+        if (saved && rawPickedModel && onSelectRelayModel) {
+          onSelectRelayModel(rawPickedModel)
+        }
+        return saved
+      })
       return
     }
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices

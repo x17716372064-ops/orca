@@ -92,6 +92,18 @@ async function readClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<ClaudeChi
   return { ...invocation, overlay: overlay ? cloneDefinedEnv(overlay) : undefined, inheritedEnv }
 }
 
+function stripConflictingClaudeOAuthForRelay(env: Record<string, string>): Record<string, string> {
+  if (
+    env.ANTHROPIC_AUTH_TOKEN === 'orca-relay-managed' &&
+    typeof env.ANTHROPIC_BASE_URL === 'string' &&
+    env.ANTHROPIC_BASE_URL.includes('127.0.0.1:')
+  ) {
+    delete env.CLAUDE_CODE_OAUTH_TOKEN
+    delete env.ANTHROPIC_API_KEY
+  }
+  return env
+}
+
 // Merge onto the shell environment to retain PATH and ambient Anthropic auth.
 export function claudeChildEnv(
   sources: ClaudeChildEnvSources,
@@ -101,7 +113,9 @@ export function claudeChildEnv(
 ): Record<string, string> {
   const inherited = withoutInheritedClaudeConfigDir(sources.inheritedEnv, process.platform)
   stripInheritedAgentSessionEnv(inherited)
-  const env = decorateEnv(overlayEnvironmentVariables(inherited, sources.overlay, process.platform))
+  const env = stripConflictingClaudeOAuthForRelay(
+    decorateEnv(overlayEnvironmentVariables(inherited, sources.overlay, process.platform))
+  )
   return runtimeOnPath
     ? withCliRuntimeOnPath(sources.command, env, { platform: process.platform })
     : env
@@ -115,7 +129,9 @@ export async function claudeChildEnvAsync(
 ): Promise<Record<string, string>> {
   const inherited = withoutInheritedClaudeConfigDir(sources.inheritedEnv, process.platform)
   stripInheritedAgentSessionEnv(inherited)
-  const env = decorateEnv(overlayEnvironmentVariables(inherited, sources.overlay, process.platform))
+  const env = stripConflictingClaudeOAuthForRelay(
+    decorateEnv(overlayEnvironmentVariables(inherited, sources.overlay, process.platform))
+  )
   return runtimeOnPath
     ? withCliRuntimeOnPathAsync(sources.command, env, {
         platform: process.platform,

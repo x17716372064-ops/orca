@@ -86,6 +86,12 @@ export function clearGatewaySessionOverridesForScope(
   return cleared
 }
 
+export function deleteGatewaySessionRoute(sessionId: string): boolean {
+  const routeId = sessionRouteIds.get(sessionId) ?? sessionId
+  sessionRouteIds.delete(sessionId)
+  return routes.delete(routeId)
+}
+
 export function clearGatewayRoutes(): void {
   routes.clear()
   sessionRouteIds.clear()

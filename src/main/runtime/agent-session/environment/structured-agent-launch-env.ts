@@ -194,6 +194,14 @@ export function structuredAgentLaunchEnv(
       relayEnv = { ...relayEnv, DEEPSEEK_BASE_URL: gatewayUrl }
     }
   }
+  if (agent === 'dsh') {
+    relayEnv = {
+      ...relayEnv,
+      ...(normalizedWorkspaceId ? { ORCA_DSH_RELAY_WORKSPACE_ID: normalizedWorkspaceId } : {}),
+      ...(projectId ? { ORCA_DSH_RELAY_PROJECT_ID: projectId } : {}),
+      ...(selectedModel ? { ORCA_DSH_RELAY_SELECTED_MODEL: selectedModel } : {})
+    }
+  }
   const baseEnv = overlayEnvironmentVariables(
     overlayEnvironmentVariables(
       configuredProxyEnvUnder(settings, [agentEnv, scopedAccountEnv, relayEnv]),

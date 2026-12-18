@@ -218,7 +218,12 @@ export function NewBotDialogBody({
           createNewBotFromShare(
             fromShare,
             hostId,
-            { name: trimmedName, setup, intent, projectId: projectField.projectId },
+            {
+              name: trimmedName,
+              setup: { ...setup, launch: launchForCreate },
+              intent,
+              projectId: projectField.projectId
+            },
             picture
           )
         )

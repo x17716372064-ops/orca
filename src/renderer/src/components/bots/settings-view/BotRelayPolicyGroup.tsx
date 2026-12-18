@@ -200,11 +200,12 @@ export function BotRelayPolicyGroup({ bot }: { bot: Bot }): React.JSX.Element {
         nextMode,
         patch
       })
-    })
-    void window.api?.thirdPartyRelays?.clearScopeSessionOverrides?.({
-      workspaceId: scopeId,
-      agentId: bot.agent
-    })
+    }).then(() =>
+      window.api?.thirdPartyRelays?.clearScopeSessionOverrides?.({
+        workspaceId: scopeId,
+        agentId: bot.agent
+      })
+    )
     if (
       bot.agent === 'codex' &&
       (mode === 'global' || mode === 'direct') &&

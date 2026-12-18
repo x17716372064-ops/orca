@@ -39,4 +39,12 @@ describe('bot-relay-launch-sync', () => {
       fastMode: null
     })
   })
+
+  it('recognizes serviceTier=fast as fastMode=fast from AgentLaunchPicker', () => {
+    const { relaySelection } = splitBotCreateLaunch({
+      model: 'orca-relay:p1:gpt-6.2-sol',
+      options: { serviceTier: 'fast' }
+    })
+    expect(relaySelection?.fastMode).toBe('fast')
+  })
 })

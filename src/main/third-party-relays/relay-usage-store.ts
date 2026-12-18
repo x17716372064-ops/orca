@@ -95,17 +95,11 @@ export function recordJournalTurnUsage(input: {
   let relayId = attr?.relayId ?? 'official'
   let relayName = attr?.relayName ?? '官方'
 
-  if (input.agent === 'dsh') {
-    if (model.startsWith('orca-relay/')) {
-      sourceType = 'relay'
-      if (relayId === 'official') {
-        relayId = 'orca-relay'
-        relayName = 'DeepSeek 中转'
-      }
-    } else {
-      sourceType = 'official'
-      relayId = 'official'
-      relayName = '官方'
+  if (input.agent === 'dsh' && model.startsWith('orca-relay/')) {
+    sourceType = 'relay'
+    if (relayId === 'official') {
+      relayId = 'orca-relay'
+      relayName = 'DeepSeek 中转'
     }
   }
 
@@ -173,6 +167,11 @@ export function recordJournalTurnUsage(input: {
     (input.completedAt && input.startedAt ? Math.max(0, input.completedAt - input.startedAt) : 0)
   const durationMs = Math.max(0, rawDuration)
   const gatewayHint = consumeGatewayLiveHint(input.sessionId)
+  const effectiveSourceType = gatewayHint?.sourceType ?? sourceType
+  const effectiveRelayId = gatewayHint?.relayId ?? relayId
+  const effectiveRelayName = gatewayHint?.relayName ?? relayName
+  const effectiveModel =
+    gatewayHint?.model && (!model || model === 'default') ? gatewayHint.model : model
   const outputTps =
     outputTokens > 0 && durationMs > 0
       ? Math.round((outputTokens / (durationMs / 1000)) * 10) / 10
@@ -184,12 +183,12 @@ export function recordJournalTurnUsage(input: {
     turnId: input.turnId,
     timestamp,
     date: formatLocalDate(timestamp),
-    sourceType,
+    sourceType: effectiveSourceType,
     ...(gatewayHint?.failoverActive ? { failoverActive: true } : {}),
-    relayId,
-    relayName,
+    relayId: effectiveRelayId,
+    relayName: effectiveRelayName,
     agent: attr?.agent || input.agent,
-    model,
+    model: effectiveModel,
     inputTokens,
     outputTokens,
     cachedReadTokens,
@@ -206,12 +205,12 @@ export function recordJournalTurnUsage(input: {
   publishLiveMetricSnapshot({
     sessionId: input.sessionId,
     turnId: input.turnId,
-    sourceType,
+    sourceType: effectiveSourceType,
     failoverActive: gatewayHint?.failoverActive,
-    relayId,
-    relayName,
+    relayId: effectiveRelayId,
+    relayName: effectiveRelayName,
     agent: entry.agent,
-    model,
+    model: effectiveModel,
     inputTokens,
     outputTokens,
     cachedReadTokens,

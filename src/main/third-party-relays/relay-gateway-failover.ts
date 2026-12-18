@@ -135,7 +135,7 @@ export function stripPlaceholderAuth(headers: Record<string, string>, placeholde
       delete headers[k]
     }
   }
-  for (const k of ['x-api-key', 'X-Api-Key']) {
+  for (const k of ['x-api-key', 'X-Api-Key', 'x-goog-api-key', 'X-Goog-Api-Key']) {
     if (headers[k] === placeholder) {
       delete headers[k]
     }

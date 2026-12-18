@@ -124,6 +124,8 @@ export function mergeThirdPartyRelayModelCatalog(
   const existingModels: AgentSessionModelOption[] =
     catalog && catalog.origin !== 'unknown' ? catalog.models : []
   const templateModel = existingModels.find((item) => item.efforts.length > 0)
+  const serviceTiersModel = existingModels.find((item) => Boolean(item.serviceTiers?.length))
+  const supportsFastModeAny = existingModels.some((item) => item.supportsFastMode === true)
   const fallbackEffort = fallbackEffortsForAgent(target.agentId)
   const coexist = Boolean(resolved.coexistWithOfficial)
 
@@ -137,6 +139,15 @@ export function mergeThirdPartyRelayModelCatalog(
           : fallbackEffort.efforts
     const defaultEffort =
       matched?.defaultEffort ?? templateModel?.defaultEffort ?? fallbackEffort.defaultEffort
+    const serviceTiers = matched
+      ? matched.serviceTiers
+      : (serviceTiersModel?.serviceTiers ??
+        (target.agentId === 'codex' ? [{ value: 'fast', label: 'Fast' }] : undefined))
+    const supportsFastMode = matched
+      ? matched.supportsFastMode
+      : supportsFastModeAny
+        ? true
+        : undefined
 
     return {
       id: entry.encodedId,
@@ -145,7 +156,16 @@ export function mergeThirdPartyRelayModelCatalog(
       isDefault: !coexist && entry.isDefaultCandidate,
       defaultEffort,
       efforts,
-      ...(matched?.chatEfforts ? { chatEfforts: matched.chatEfforts } : {})
+      ...(matched?.chatEfforts ? { chatEfforts: matched.chatEfforts } : {}),
+      ...(matched?.effortsKnown !== undefined ? { effortsKnown: matched.effortsKnown } : {}),
+      ...(serviceTiers?.length ? { serviceTiers } : {}),
+      ...(supportsFastMode !== undefined ? { supportsFastMode } : {}),
+      ...(matched?.defaultFastMode !== undefined
+        ? { defaultFastMode: matched.defaultFastMode }
+        : {}),
+      ...(matched?.supportsAutoMode !== undefined
+        ? { supportsAutoMode: matched.supportsAutoMode }
+        : {})
     }
   })
 

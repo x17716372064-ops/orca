@@ -92,7 +92,7 @@ describe('relay-bot-override', () => {
       model: 'gpt-6.2-sol',
       effort: 'high',
       fastMode: 'true',
-      serviceTier: 'priority'
+      serviceTier: 'fast'
     })
     expect(resolved.rawSelectedModel).toBe('orca-relay:coco-gpt:gpt-6.2-sol')
   })

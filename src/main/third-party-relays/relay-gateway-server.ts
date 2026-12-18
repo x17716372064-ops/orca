@@ -152,7 +152,8 @@ async function handleGatewayRequest(
             protocol: profile.protocol,
             upstreamPath,
             effort: livePolicy.fallbackEffort,
-            fastMode: livePolicy.fallbackFastMode
+            fastMode: livePolicy.fallbackFastMode,
+            preserveExisting: !route.failoverActive
           })
           if (optRes.modified) {
             injectedOptions = true

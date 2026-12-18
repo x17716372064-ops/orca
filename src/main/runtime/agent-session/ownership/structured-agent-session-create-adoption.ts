@@ -38,6 +38,8 @@ export type StructuredAgentSessionCreateIntentInput = {
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
+  options?: Readonly<Record<string, string>>
+  optionsMode?: 'replace-model-selection'
 }
 
 export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {

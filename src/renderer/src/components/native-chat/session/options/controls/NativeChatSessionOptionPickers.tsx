@@ -159,7 +159,11 @@ function SessionOptionPopover(props: {
   const effort = options.find((option) => option.id === 'effort')
   const effortChoice =
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
-  const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
+  const knownModel =
+    model.valueSource !== 'unknown' &&
+    (selectedNativeChatChoice(model) ??
+      relayModels.choices.find((c) => c.value === relayModels.currentValue) ??
+      null)
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
   const queuedSwitch = harnessSwitch?.queuedSwitch ?? null
   const targetSelection = harnessSwitch?.pickedTargetSelection

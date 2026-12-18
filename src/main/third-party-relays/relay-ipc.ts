@@ -18,7 +18,12 @@ import {
 } from './relay-usage-store'
 import { registerLiveMetricsBroadcaster } from './relay-live-metrics'
 import { getGatewaySessionRoute, updateGatewaySessionRoute } from './relay-gateway-server'
-import { clearGatewaySessionOverridesForScope } from './relay-gateway-route-store'
+import {
+  clearGatewaySessionOverridesForScope,
+  deleteGatewaySessionRoute
+} from './relay-gateway-route-store'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { stopChat } from '../external-conversations/external-conversation-chat'
 import {
   clearOfficialCooldown,
   listOfficialCooldowns,
@@ -134,13 +139,28 @@ export function registerThirdPartyRelayHandlers(): void {
       const profile = payload.profileId
         ? profiles.find((p) => p.id === payload.profileId)
         : undefined
+      const existingRoute = getGatewaySessionRoute(payload.sessionId)
       const gatewayUpdated = updateGatewaySessionRoute(
         payload.sessionId,
         payload.profileId,
         payload.modelId
       )
       updateSessionUsageRoute(payload.sessionId, payload.profileId, payload.modelId, profile?.name)
-      return { ok: true, gatewayUpdated }
+      const crossedToRelay = !existingRoute && payload.profileId !== null
+      const crossedToOfficial = Boolean(
+        existingRoute?.activeProfileId && payload.profileId === null
+      )
+      const requiresRestart = crossedToRelay || crossedToOfficial
+      if (requiresRestart) {
+        if (crossedToOfficial) {
+          deleteGatewaySessionRoute(payload.sessionId)
+        }
+        const host = getStructuredAgentSessionHost()
+        if (host?.deps.store.getRecord(payload.sessionId)) {
+          await stopChat(host, { sessionId: payload.sessionId }).catch(() => false)
+        }
+      }
+      return { ok: true, gatewayUpdated, requiresRestart }
     }
   )
 

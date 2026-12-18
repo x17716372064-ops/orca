@@ -73,6 +73,7 @@ export function resolveFixedRelaySeedOptions(
     worktree: string
     repos?: readonly { id: string }[]
     seedOptions: Record<string, string> | undefined
+    explicitModel?: string
   }
 ): {
   options: Record<string, string> | undefined
@@ -90,6 +91,20 @@ export function resolveFixedRelaySeedOptions(
     candidateRepoId && args.repos?.some((repo) => repo.id === candidateRepoId)
       ? candidateRepoId
       : null
+  const explicitResolved = args.explicitModel
+    ? resolveRelayConfigForLaunch(relayConfig, {
+        agentId: args.agentId,
+        workspaceId: normalizedWorkspaceId || null,
+        projectId,
+        selectedModel: args.explicitModel
+      })
+    : null
+  if (explicitResolved?.coexistWithOfficial && !explicitResolved.shouldInject) {
+    return {
+      options: seed?.model ? { ...seed, model: stripRelayModelPrefix(seed.model) } : seed,
+      rawSelectedModel: initialRawModel
+    }
+  }
   const resolved = resolveRelayConfigForLaunch(relayConfig, {
     agentId: args.agentId,
     workspaceId: normalizedWorkspaceId || null,
@@ -111,7 +126,7 @@ export function resolveFixedRelaySeedOptions(
       if (resolved.fallbackFastMode === 'fast') {
         nextOptions.fastMode = 'true'
         if (args.agentId === 'codex') {
-          nextOptions.serviceTier = 'priority'
+          nextOptions.serviceTier = 'fast'
         }
       } else if (resolved.fallbackFastMode === 'standard') {
         nextOptions.fastMode = 'false'

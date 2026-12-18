@@ -191,7 +191,8 @@ export function useAgentLaunchPickerInventorySource(
             agentPermissionDefault: settings.agentPermissionDefault,
             agentPermissionOverrides: settings.agentPermissionOverrides,
             nativeChatSessionOptions: settings.nativeChatSessionOptions,
-            nativeChatPermissionMode: settings.nativeChatPermissionMode
+            nativeChatPermissionMode: settings.nativeChatPermissionMode,
+            thirdPartyRelays: state.settings?.thirdPartyRelays
           }
         ])
       ),
@@ -202,6 +203,7 @@ export function useAgentLaunchPickerInventorySource(
       executionHostId,
       model,
       settings,
+      state.settings?.thirdPartyRelays,
       registeredAgents,
       coherentCatalog,
       canDiscoverEfforts,

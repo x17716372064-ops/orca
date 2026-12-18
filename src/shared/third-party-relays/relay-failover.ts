@@ -214,7 +214,9 @@ function isInferenceEndpoint(upstreamPath: string): boolean {
     bare.endsWith('/messages') ||
     bare.endsWith('/responses') ||
     bare.endsWith('/chat/completions') ||
-    bare.endsWith('/completions')
+    bare.endsWith('/completions') ||
+    bare.includes(':generatecontent') ||
+    bare.includes(':streamgeneratecontent')
   )
 }
 
@@ -226,9 +228,10 @@ export function applyRelayRequestOptions(
     upstreamPath: string
     effort?: RelayEffortLevel | null
     fastMode?: RelayFastMode | null
+    preserveExisting?: boolean
   }
 ): { body: Record<string, unknown>; modified: boolean } {
-  const { protocol, upstreamPath, effort, fastMode } = options
+  const { protocol, upstreamPath, effort, fastMode, preserveExisting } = options
   if ((!effort && !fastMode) || !isInferenceEndpoint(upstreamPath)) {
     return { body: bodyJson, modified: false }
   }
@@ -236,18 +239,21 @@ export function applyRelayRequestOptions(
   const bare = (upstreamPath.split('?')[0] ?? upstreamPath).toLowerCase()
   const next: Record<string, unknown> = { ...bodyJson }
   let modified = false
+  const preserve = preserveExisting === true
 
   if (protocol === 'anthropic' || bare.endsWith('/messages')) {
     if (effort) {
       const anthropicEffort = effort === 'xhigh' ? 'high' : effort
       const existingCfg = isRecord(next.output_config) ? next.output_config : {}
-      next.output_config = { ...existingCfg, effort: anthropicEffort }
-      modified = true
+      if (!preserve || existingCfg.effort === undefined) {
+        next.output_config = { ...existingCfg, effort: anthropicEffort }
+        modified = true
+      }
     }
-    if (fastMode === 'fast') {
+    if (fastMode === 'fast' && (!preserve || next.speed === undefined)) {
       next.speed = 'fast'
       modified = true
-    } else if (fastMode === 'standard' && 'speed' in next) {
+    } else if (fastMode === 'standard' && 'speed' in next && !preserve) {
       delete next.speed
       modified = true
     }
@@ -258,18 +264,20 @@ export function applyRelayRequestOptions(
     if (effort) {
       const openaiEffort = effort === 'max' ? 'xhigh' : effort
       const existingReasoning = isRecord(next.reasoning) ? next.reasoning : {}
-      next.reasoning = { ...existingReasoning, effort: openaiEffort }
-      modified = true
+      if (!preserve || existingReasoning.effort === undefined) {
+        next.reasoning = { ...existingReasoning, effort: openaiEffort }
+        modified = true
+      }
     }
-  } else if (effort) {
+  } else if (effort && (!preserve || next.reasoning_effort === undefined)) {
     next.reasoning_effort = effort === 'xhigh' || effort === 'max' ? 'high' : effort
     modified = true
   }
 
-  if (fastMode === 'fast') {
+  if (fastMode === 'fast' && (!preserve || next.service_tier === undefined)) {
     next.service_tier = 'priority'
     modified = true
-  } else if (fastMode === 'standard' && 'service_tier' in next) {
+  } else if (fastMode === 'standard' && 'service_tier' in next && !preserve) {
     delete next.service_tier
     modified = true
   }

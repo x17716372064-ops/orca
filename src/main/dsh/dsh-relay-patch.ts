@@ -30,13 +30,19 @@ function resolveDshPiAiApi(profile: RelayProfile): string {
 
 export function buildDshRelayPatchEntries(
   relayConfig: ThirdPartyRelayConfig | undefined,
-  extraModelIds: readonly string[] = []
+  extraModelIds: readonly string[] = [],
+  target?: { workspaceId?: string | null; projectId?: string | null; selectedModel?: string | null }
 ): {
   patchEntries: Record<string, unknown>[]
   apiKey: string | null
   env: Record<string, string>
 } | null {
-  const resolved = resolveRelayConfigForLaunch(relayConfig, { agentId: 'dsh' })
+  const resolved = resolveRelayConfigForLaunch(relayConfig, {
+    agentId: 'dsh',
+    workspaceId: target?.workspaceId ?? null,
+    projectId: target?.projectId ?? null,
+    selectedModel: target?.selectedModel ?? null
+  })
   const profiles =
     resolved.profiles && resolved.profiles.length > 0
       ? resolved.profiles
@@ -126,7 +132,11 @@ export async function writeDshRelayPatchInFolder(
   const envModels = [env.ANTHROPIC_MODEL, env.DEEPSEEK_MODEL, env.OPENAI_MODEL].filter(
     (item): item is string => Boolean(item && item.trim())
   )
-  const built = buildDshRelayPatchEntries(relayConfig, envModels)
+  const built = buildDshRelayPatchEntries(relayConfig, envModels, {
+    workspaceId: env.ORCA_DSH_RELAY_WORKSPACE_ID ?? null,
+    projectId: env.ORCA_DSH_RELAY_PROJECT_ID ?? null,
+    selectedModel: env.ORCA_DSH_RELAY_SELECTED_MODEL ?? null
+  })
   if (!built) {
     return null
   }

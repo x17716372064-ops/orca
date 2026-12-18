@@ -275,6 +275,11 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
 
       expect(resolved.env.OPENAI_BASE_URL).toBe('http://127.0.0.1:45678/r/sess-1')
       expect(resolved.env.OPENAI_API_KEY).toBe('orca-relay-managed')
+      expect(resolved.launch.args).toContain('model_provider="orca_relay"')
+      expect(resolved.launch.args).toContain(
+        'model_providers.orca_relay.base_url="http://127.0.0.1:45678/r/sess-1"'
+      )
+      expect(resolved.launch.args.at(-1)).toBe('app-server')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

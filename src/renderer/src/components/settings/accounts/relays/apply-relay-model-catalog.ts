@@ -65,10 +65,18 @@ export function removeRelayProfileFromConfig(
   return { ...config, profiles, bindings, overrides }
 }
 
+function normalizeScopeWorktreeId(workspaceId?: string | null): string | null {
+  if (!workspaceId) {
+    return null
+  }
+  return workspaceId.startsWith('id:') ? workspaceId.slice(3) : workspaceId
+}
+
 function resolveProjectId(workspaceId?: string | null): string | null {
   const state = useAppStore.getState()
-  const sepIndex = workspaceId ? workspaceId.indexOf('::') : -1
-  const candidateRepoId = sepIndex > 0 && workspaceId ? workspaceId.slice(0, sepIndex) : null
+  const normalized = normalizeScopeWorktreeId(workspaceId)
+  const sepIndex = normalized ? normalized.indexOf('::') : -1
+  const candidateRepoId = sepIndex > 0 && normalized ? normalized.slice(0, sepIndex) : null
   return candidateRepoId && state.repos.some((repo) => repo.id === candidateRepoId)
     ? candidateRepoId
     : null
@@ -83,10 +91,11 @@ export function withThirdPartyRelayModels(
   if (!relayConfig) {
     return catalog
   }
+  const normalizedWorkspaceId = normalizeScopeWorktreeId(workspaceId)
   return mergeThirdPartyRelayModelCatalog(catalog, relayConfig, {
     agentId,
-    workspaceId: workspaceId ?? null,
-    projectId: resolveProjectId(workspaceId)
+    workspaceId: normalizedWorkspaceId,
+    projectId: resolveProjectId(normalizedWorkspaceId)
   })
 }
 
@@ -99,10 +108,11 @@ export function withThirdPartyRelaySessionChoices(
   if (!agentId || !relayConfig) {
     return [...choices]
   }
+  const normalizedWorkspaceId = normalizeScopeWorktreeId(workspaceId)
   const target = {
     agentId,
-    workspaceId: workspaceId ?? null,
-    projectId: resolveProjectId(workspaceId)
+    workspaceId: normalizedWorkspaceId,
+    projectId: resolveProjectId(normalizedWorkspaceId)
   }
   const resolved = resolveRelayConfigForLaunch(relayConfig, target)
   const relayItems = buildRelayModelChoicesForAgent(relayConfig, target)

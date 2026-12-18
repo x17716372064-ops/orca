@@ -80,7 +80,16 @@ export function BotRelayProfileControls({
                   nextModels.includes(currentOverride.fallbackModel)
                     ? currentOverride.fallbackModel
                     : null
-                onSaveOverride(mode, { profileId: nextProfileId, fallbackModel: keepFallback })
+                const keepOverride =
+                  currentOverride?.modelOverride &&
+                  nextModels.includes(currentOverride.modelOverride)
+                    ? currentOverride.modelOverride
+                    : undefined
+                onSaveOverride(mode, {
+                  profileId: nextProfileId,
+                  fallbackModel: keepFallback,
+                  modelOverride: keepOverride
+                })
               }}
             >
               <SelectTrigger className="h-7 w-56">
@@ -132,7 +141,7 @@ export function BotRelayProfileControls({
               } else {
                 onSaveOverride(mode, {
                   profileId: activeProfileId,
-                  modelOverride: nextModel ?? ''
+                  modelOverride: nextModel ?? undefined
                 })
               }
             }

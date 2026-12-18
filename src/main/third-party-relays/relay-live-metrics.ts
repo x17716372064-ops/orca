@@ -232,12 +232,23 @@ export function recordGatewayLiveHint(args: {
 export function consumeGatewayLiveHint(sessionId: string): {
   ttftMs?: number
   failoverActive?: boolean
+  sourceType?: RelayUsageSourceType
+  relayId?: string
+  relayName?: string
+  model?: string
 } | null {
   const hint = gatewayHintsBySession.get(sessionId)
   if (!hint || Date.now() - hint.updatedAt >= 120_000) {
     return null
   }
-  return { ttftMs: hint.ttftMs, failoverActive: hint.failoverActive }
+  return {
+    ttftMs: hint.ttftMs,
+    failoverActive: hint.failoverActive,
+    sourceType: hint.sourceType,
+    relayId: hint.relayId,
+    relayName: hint.relayName,
+    model: hint.model
+  }
 }
 
 export function findTurnLiveMetric(turnId: string): LiveTurnMetricSnapshot | null {

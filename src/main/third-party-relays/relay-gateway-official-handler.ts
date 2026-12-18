@@ -27,7 +27,7 @@ import {
   type GatewayProtocol
 } from './relay-gateway-failover'
 import { getCachedRelaySecret } from './relay-secret-store'
-import { createOfficialFirstByteRecorders } from './relay-live-metrics'
+import { createOfficialFirstByteRecorders, recordGatewayLiveHint } from './relay-live-metrics'
 
 export type GatewayRouteState = {
   sessionId?: string
@@ -176,6 +176,19 @@ export async function forwardOfficialWithFailover(args: {
     : { useFallbackDirectly: false, acquiredProbe: false, state: null }
 
   const onFailoverSuccess = (profileId: string, modelUsed: string | null) => {
+    const matchedProfile =
+      storeProfiles.find((p) => p.id === profileId) ??
+      route.profiles.find((p) => p.id === profileId)
+    if (route.sessionId) {
+      recordGatewayLiveHint({
+        sessionId: route.sessionId,
+        sourceType: 'relay',
+        relayId: profileId,
+        relayName: matchedProfile?.name || '兜底中转',
+        ...(modelUsed ? { model: modelUsed } : {}),
+        failoverActive: true
+      })
+    }
     args.updateRoute({
       failoverActive: true,
       failoverProfileId: profileId,
@@ -204,7 +217,7 @@ export async function forwardOfficialWithFailover(args: {
       onFailoverSuccess
     })
     if (fallbackRes) {
-      sendFallbackAttemptResult(fallbackRes, args.res)
+      sendFallbackAttemptResult(fallbackRes, args.res, recordFallbackFirstByte)
       return
     }
   }

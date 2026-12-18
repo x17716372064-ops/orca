@@ -12,10 +12,18 @@ import {
 } from '../../../../../../shared/third-party-relays/relay-resolver'
 import { withThirdPartyRelaySessionChoices } from './apply-relay-model-catalog'
 
+function normalizeRelayWorktreeId(workspaceId?: string | null): string | null {
+  if (!workspaceId) {
+    return null
+  }
+  return workspaceId.startsWith('id:') ? workspaceId.slice(3) : workspaceId
+}
+
 function resolveProjectId(workspaceId?: string | null): string | null {
   const state = useAppStore.getState()
-  const sepIndex = workspaceId ? workspaceId.indexOf('::') : -1
-  const candidateRepoId = sepIndex > 0 && workspaceId ? workspaceId.slice(0, sepIndex) : null
+  const normalized = normalizeRelayWorktreeId(workspaceId)
+  const sepIndex = normalized ? normalized.indexOf('::') : -1
+  const candidateRepoId = sepIndex > 0 && normalized ? normalized.slice(0, sepIndex) : null
   return candidateRepoId && state.repos.some((repo) => repo.id === candidateRepoId)
     ? candidateRepoId
     : null
@@ -32,6 +40,7 @@ export function useRelaySessionModelChoices(
     const sessionId = relayContext?.sessionId
     const getRoute = window.api?.thirdPartyRelays?.getSessionRoute
     if (!sessionId || !getRoute) {
+      setPickedRelayModel(null)
       return
     }
     let cancelled = false
@@ -66,10 +75,11 @@ export function useRelaySessionModelChoices(
     if (!relayContext?.agent || !thirdPartyRelays) {
       return null
     }
+    const normalizedWorktree = normalizeRelayWorktreeId(relayContext.worktree)
     const resolved = resolveRelayConfigForLaunch(thirdPartyRelays, {
       agentId: relayContext.agent,
-      workspaceId: relayContext.worktree ?? null,
-      projectId: resolveProjectId(relayContext.worktree)
+      workspaceId: normalizedWorktree,
+      projectId: resolveProjectId(normalizedWorktree)
     })
     if (!resolved.shouldInject || !resolved.profile || resolved.autoFallbackToRelay) {
       return null
