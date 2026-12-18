@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { applyCreatedBotRelayOverrideToConfig } from './relay-bot-override'
+import {
+  applyCreatedBotRelayOverrideToConfig,
+  resolveFixedRelaySeedOptions
+} from './relay-bot-override'
+import { createDefaultThirdPartyRelayConfig } from './relay-presets'
 
 describe('relay-bot-override', () => {
   it('writes fixed relay override keyed by bot folderWorkspaceId and replaces prior same-scope rule', () => {
@@ -41,5 +45,55 @@ describe('relay-bot-override', () => {
     expect(updated.overrides[0]?.modelOverride).toBe('gpt-6.3-astra')
     expect(updated.overrides[0]?.fallbackEffort).toBe('max')
     expect(updated.overrides[0]?.fallbackFastMode).toBe('standard')
+  })
+
+  it('overrides stale global seed model with fixed bot relay model and options', () => {
+    const config = applyCreatedBotRelayOverrideToConfig(
+      {
+        ...createDefaultThirdPartyRelayConfig(),
+        masterEnabled: true,
+        profiles: [
+          {
+            id: 'coco-gpt',
+            name: 'coco-gpt',
+            protocol: 'openai',
+            baseUrl: 'https://relay.example.com/v1',
+            authMode: 'openai-api-key',
+            defaultModel: 'gpt-6-luna',
+            cachedModels: ['gpt-6.2-sol', 'gpt-6-luna'],
+            extraEnv: {},
+            extraArgs: [],
+            enabled: true,
+            updatedAt: 0
+          }
+        ]
+      },
+      {
+        id: 'bot-astra-6',
+        name: 'Astra',
+        agent: 'codex',
+        folderWorkspaceId: 'ws-123'
+      },
+      {
+        profileId: 'coco-gpt',
+        modelId: 'gpt-6.2-sol',
+        effort: 'high',
+        fastMode: 'fast'
+      }
+    )
+
+    const resolved = resolveFixedRelaySeedOptions(config, {
+      agentId: 'codex',
+      worktree: 'id:folder:ws-123',
+      seedOptions: { model: 'gpt-6-luna', effort: 'low' }
+    })
+
+    expect(resolved.options).toEqual({
+      model: 'gpt-6.2-sol',
+      effort: 'high',
+      fastMode: 'true',
+      serviceTier: 'priority'
+    })
+    expect(resolved.rawSelectedModel).toBe('orca-relay:coco-gpt:gpt-6.2-sol')
   })
 })

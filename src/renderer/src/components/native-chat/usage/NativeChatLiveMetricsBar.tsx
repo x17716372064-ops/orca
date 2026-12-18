@@ -1,6 +1,7 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useEffect, useState } from 'react'
+import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveRelayConfigForLaunch } from '../../../../../shared/third-party-relays/relay-resolver'
 import type { AgentSessionTokenUsage } from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
@@ -111,33 +112,55 @@ export function NativeChatComposerLiveMetricsBar({
 }): React.JSX.Element | null {
   const relays = useAppStoreKey('settings', (s) => s?.thirdPartyRelays)
   const profiles = relays?.profiles
-  const [routeModel, setRouteModel] = useState<string | null>(null)
+  const [routeState, setRouteState] = useState<{
+    profileId: string | null
+    modelId: string | null
+  } | null>(null)
   useEffect(() => {
     const getRoute = window.api?.thirdPartyRelays?.getSessionRoute
     if (!sessionId || !getRoute || room || editSession || launchPrompt) {
-      setRouteModel(null)
+      setRouteState(null)
       return
     }
     let cancelled = false
     void getRoute(sessionId).then((route) => {
       if (!cancelled) {
-        setRouteModel(route?.modelId ?? null)
+        setRouteState(
+          route ? { profileId: route.profileId ?? null, modelId: route.modelId ?? null } : null
+        )
       }
     })
     return () => {
       cancelled = true
     }
-  }, [sessionId, relays, room, editSession, launchPrompt])
+  }, [sessionId, relays, room, editSession, launchPrompt, isWorking])
+  const routeModel = routeState?.modelId ?? null
+  const normalizedWorktreeId = worktreeId?.startsWith('id:')
+    ? worktreeId.slice(3)
+    : (worktreeId ?? null)
+  const sepIndex = normalizedWorktreeId ? normalizedWorktreeId.indexOf('::') : -1
+  const candidateRepoId =
+    sepIndex > 0 && normalizedWorktreeId ? normalizedWorktreeId.slice(0, sepIndex) : null
+  const projectId =
+    candidateRepoId && useAppStore.getState().repos.some((repo) => repo.id === candidateRepoId)
+      ? candidateRepoId
+      : null
   const resolvedRelay =
     !routeModel && agent && relays
       ? resolveRelayConfigForLaunch(relays, {
           agentId: agent,
-          workspaceId: worktreeId ?? null
+          workspaceId: normalizedWorktreeId,
+          projectId
         })
       : null
   const configuredRelayModel =
     resolvedRelay?.shouldInject && resolvedRelay.profile && !resolvedRelay.autoFallbackToRelay
       ? (resolvedRelay.modelOverride || resolvedRelay.profile.defaultModel || '').trim() || null
+      : null
+  const fallbackSourceTag = routeState?.profileId
+    ? (profiles?.find((p) => p.id === routeState.profileId)?.name ?? '中转')
+    : configuredRelayModel && resolvedRelay?.profile
+      ? resolvedRelay.profile.name || '中转'
       : null
   const modelOpt = sessionOptionsSnapshot?.find((o) => o.id === 'model')
   const fallbackModel =
@@ -156,6 +179,7 @@ export function NativeChatComposerLiveMetricsBar({
     snapshot,
     contextUsage,
     fallbackModel,
+    fallbackSourceTag,
     profiles,
     isWorking
   })

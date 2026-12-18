@@ -34,7 +34,7 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { registerStructuredSessionRelayAttribution } from '../../../third-party-relays/relay-usage-store'
 import { ensureRelayGatewayPort } from '../../../third-party-relays/relay-gateway-server'
-import { stripRelayModelPrefix } from '../../../../shared/third-party-relays/relay-resolver'
+import { resolveFixedRelaySeedOptions } from '../../../../shared/third-party-relays/relay-bot-override'
 
 export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport extends OrcaRuntimeWithStructuredResumeFolderCheck {
   protected abstract restoreStructuredAgentSessionTabsOnce(
@@ -175,18 +175,25 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     }
     await this.accounts.prepareHostAgentLaunch(input.agent)
     await ensureRelayGatewayPort()
-    const settings = this.requireStore().getSettings()
-    const options = structuredLaunchSeedOptions(
+    const store = this.requireStore()
+    const settings = store.getSettings()
+    const rawOptions = structuredLaunchSeedOptions(
       {
         ...settings,
         agentLaunchChoices: input.resumeFrom ? undefined : settings.agentLaunchChoices
       },
       input.agent
     )
-    const rawSelectedModel = options?.model ?? null
-    const cleanOptions = options?.model
-      ? { ...options, model: stripRelayModelPrefix(options.model) }
-      : options
+    const { options: cleanOptions, rawSelectedModel } = resolveFixedRelaySeedOptions(
+      'thirdPartyRelays' in settings ? settings.thirdPartyRelays : undefined,
+      {
+        agentId: input.agent,
+        worktree: input.worktree,
+        repos: store.getRepos?.(),
+        seedOptions: rawOptions
+      }
+    )
+    const options = cleanOptions
     const launchEnv = this.structuredAgentLaunchEnv(
       input.agent,
       settings,
@@ -309,9 +316,14 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     // Load durable agent records before reconciling daemon inventory; refused hosts block only structured requests, not app startup.
     // This startup's refused open is its answer; a later chat request retries the install.
     const restored = await ensureStructuredAgentSessionHostUnlessRefused(() =>
-      ensureStructuredAgentSessionHostAfterStartupOpen(startup?.opened, (request) => this.ensureStructuredAgentSessionHost(request))
+      ensureStructuredAgentSessionHostAfterStartupOpen(startup?.opened, (request) =>
+        this.ensureStructuredAgentSessionHost(request)
+      )
     )
-    if (restored !== false) { await this.refreshMobileSessionPtyRecords(); await getStructuredAgentSessionHost()?.reconcileRestartLeases() }
+    if (restored !== false) {
+      await this.refreshMobileSessionPtyRecords()
+      await getStructuredAgentSessionHost()?.reconcileRestartLeases()
+    }
   }
 
   protected hasPersistedStructuredAgentSessionStore(): boolean {

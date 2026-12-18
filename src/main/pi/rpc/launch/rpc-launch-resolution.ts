@@ -10,6 +10,7 @@ import {
 import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import {
   checkAgentCliVersion,
@@ -153,7 +154,8 @@ export function piRpcLaunchPart(
     const cwd = await basis.launchDirectory()
     const { env, command, prefixArgs } = await resolvePiRpcInvocation({
       accountDir: accountHome.path,
-      resolveEnvironment: basis.environment,
+      resolveEnvironment: async () =>
+        overlayEnvironmentVariables(await basis.environment(), basis.launchEnv(), process.platform),
       commandSettings: basis.commandSettings(),
       resolveCommand: deps.resolveCommand,
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,

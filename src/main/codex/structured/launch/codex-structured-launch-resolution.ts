@@ -7,6 +7,7 @@ import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-fr
 import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-server-names'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   assertStructuredAgentResolutionCurrent,
@@ -159,13 +160,15 @@ export function codexStructuredLaunchPart(
   return async (basis) => {
     const { record } = basis
     const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
+    const effectiveEnvironment = async (): Promise<NodeJS.ProcessEnv> =>
+      overlayEnvironmentVariables(await basis.environment(), basis.launchEnv(), process.platform)
     const { command, prefixArgs, configuredProgram } = await resolveCodexStructuredInvocation({
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,
-      resolveEnvironment: basis.environment
+      resolveEnvironment: effectiveEnvironment
     })
-    const environment = await basis.environment()
+    const environment = await effectiveEnvironment()
     const args = codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const resumeThreadId = head?.handle.nativeId ?? null

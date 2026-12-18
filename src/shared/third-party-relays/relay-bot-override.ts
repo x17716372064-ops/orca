@@ -1,6 +1,11 @@
 import type { Bot } from '../bot-types'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { createDefaultThirdPartyRelayConfig } from './relay-presets'
+import {
+  encodeRelayModelId,
+  resolveRelayConfigForLaunch,
+  stripRelayModelPrefix
+} from './relay-resolver'
 import type {
   RelayEffortLevel,
   RelayFastMode,
@@ -49,5 +54,80 @@ export function applyCreatedBotRelayOverrideToConfig(
     ...base,
     masterEnabled: true,
     overrides: [...others, nextOverride]
+  }
+}
+
+function isRelayConfig(value: unknown): value is ThirdPartyRelayConfig {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'profiles' in value &&
+    Array.isArray(value.profiles)
+  )
+}
+
+export function resolveFixedRelaySeedOptions(
+  config: unknown,
+  args: {
+    agentId: string
+    worktree: string
+    repos?: readonly { id: string }[]
+    seedOptions: Record<string, string> | undefined
+  }
+): {
+  options: Record<string, string> | undefined
+  rawSelectedModel: string | null
+} {
+  const relayConfig = isRelayConfig(config) ? config : undefined
+  const seed = args.seedOptions
+  const initialRawModel = seed?.model ?? null
+  const normalizedWorkspaceId = args.worktree.startsWith('id:')
+    ? args.worktree.slice(3)
+    : args.worktree
+  const sepIndex = normalizedWorkspaceId.indexOf('::')
+  const candidateRepoId = sepIndex > 0 ? normalizedWorkspaceId.slice(0, sepIndex) : null
+  const projectId =
+    candidateRepoId && args.repos?.some((repo) => repo.id === candidateRepoId)
+      ? candidateRepoId
+      : null
+  const resolved = resolveRelayConfigForLaunch(relayConfig, {
+    agentId: args.agentId,
+    workspaceId: normalizedWorkspaceId || null,
+    projectId,
+    selectedModel: null
+  })
+  if (resolved.shouldInject && resolved.profile && !resolved.autoFallbackToRelay) {
+    const targetModel = stripRelayModelPrefix(
+      resolved.modelOverride || resolved.profile.defaultModel || ''
+    ).trim()
+    if (targetModel) {
+      const nextOptions: Record<string, string> = {
+        ...seed,
+        model: targetModel
+      }
+      if (resolved.fallbackEffort) {
+        nextOptions.effort = resolved.fallbackEffort
+      }
+      if (resolved.fallbackFastMode === 'fast') {
+        nextOptions.fastMode = 'true'
+        if (args.agentId === 'codex') {
+          nextOptions.serviceTier = 'priority'
+        }
+      } else if (resolved.fallbackFastMode === 'standard') {
+        nextOptions.fastMode = 'false'
+        if (args.agentId === 'codex') {
+          nextOptions.serviceTier = 'default'
+        }
+      }
+      const rawSelectedModel =
+        args.agentId === 'dsh'
+          ? `orca-relay/${targetModel}`
+          : encodeRelayModelId(resolved.profile.id, targetModel)
+      return { options: nextOptions, rawSelectedModel }
+    }
+  }
+  return {
+    options: seed?.model ? { ...seed, model: stripRelayModelPrefix(seed.model) } : seed,
+    rawSelectedModel: initialRawModel
   }
 }

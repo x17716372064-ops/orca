@@ -32,6 +32,7 @@ export function formatLiveMetricSegments(args: {
   snapshot: LiveTurnMetricSnapshot | null
   contextUsage?: NativeChatContextUsageSummary | null
   fallbackModel?: string | null
+  fallbackSourceTag?: string | null
   profiles?: readonly { id: string; name: string }[]
   isWorking?: boolean
 }): {
@@ -42,7 +43,7 @@ export function formatLiveMetricSegments(args: {
   cacheText: string | null
   tooltipLines: { label: string; value: string }[]
 } | null {
-  const { snapshot, contextUsage, fallbackModel, profiles, isWorking } = args
+  const { snapshot, contextUsage, fallbackModel, fallbackSourceTag, profiles, isWorking } = args
   const rawSnapshotModel = snapshot?.model && snapshot.model !== 'default' ? snapshot.model : null
   const rawFallbackModel = fallbackModel?.trim() || null
   const parsedFallback = rawFallbackModel ? parseRelayModelId(rawFallbackModel) : null
@@ -53,6 +54,9 @@ export function formatLiveMetricSegments(args: {
   if (!sourceTag && parsedFallback) {
     const matchedProfile = profiles?.find((p) => p.id === parsedFallback.profileId)
     sourceTag = matchedProfile?.name ?? '中转'
+  }
+  if (!sourceTag && fallbackSourceTag) {
+    sourceTag = fallbackSourceTag
   }
 
   const speedText =

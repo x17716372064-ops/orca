@@ -224,4 +224,59 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     expect(openedLegacy.supersededThreadId).toBeUndefined()
     expect(openedLegacy.ephemeral).toBeUndefined()
   })
+
+  it('merges scoped relay gateway env from basis.launchEnv into codex launch env', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'codex-launch-relay-env-'))
+    try {
+      const repo = join(root, 'repo')
+      const accountHome = join(root, 'home')
+      mkdirSync(repo, { recursive: true })
+      mkdirSync(accountHome, { recursive: true })
+
+      const record = {
+        ...agentSessionRecordFixture(),
+        provider: 'codex',
+        providerHandleChain: [],
+        accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountHome)
+      }
+
+      const resolved = await codexStructuredLaunchPart({
+        resolveLaunchArgs: () => [],
+        savedSession: { hasProviderTurn: async () => false },
+        resolveCommand: () => ({ command: 'codex', prefixArgs: [] })
+      })(
+        {
+          record,
+          launchDirectory: async () => repo,
+          baseEnvironment: async () => ({ PATH: '/usr/bin' }),
+          launchEnv: () => ({
+            OPENAI_BASE_URL: 'http://127.0.0.1:45678/r/sess-1',
+            OPENAI_API_KEY: 'orca-relay-managed'
+          }),
+          environment: async () => ({ PATH: '/usr/bin' }),
+          visuals: async () => null,
+          instructions: async () => null,
+          toolServers: async () => SessionMcpTools.none,
+          linkedSkills: async () => NO_LINKED_SKILLS,
+          ownSkills: async () => [],
+          linkedSkillsRefused: () => {},
+          commandSettings: () => ({}),
+          readOnly: null,
+          toolFree: false
+        },
+        {
+          sessionId: record.sessionId,
+          workspaceId: record.location.workspaceId,
+          hostId: record.location.executionHostId,
+          agent: 'codex',
+          providerHandle: null
+        }
+      )
+
+      expect(resolved.env.OPENAI_BASE_URL).toBe('http://127.0.0.1:45678/r/sess-1')
+      expect(resolved.env.OPENAI_API_KEY).toBe('orca-relay-managed')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
