@@ -156,12 +156,26 @@ export async function beginStructuredAgentSessionInputHandover(
               signal
             ))
           ) {
+            deps.logger.warn('input handover permission transition failed', {
+              scope: 'input-handover',
+              sessionId,
+              reason,
+              fence: binding.fence,
+              mode,
+              bindingPermissionMode: binding.permissionMode
+            })
             // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
             return restartFailed()
           }
           // Outside the chat's lane, bounded: the kept child's replay acks on its own meanwhile.
           const held = reason === 'tools' ? await awaitToolsRefresh(toolsRefresh, signal) : null
           if (held === 'pending') {
+            deps.logger.warn('input handover tools refresh stayed pending', {
+              scope: 'input-handover',
+              sessionId,
+              reason,
+              fence: binding.fence
+            })
             // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
             return restartFailed()
           }
@@ -274,6 +288,15 @@ export async function beginStructuredAgentSessionInputHandover(
               )
             })
           }
+          deps.logger.warn('input handover failed before restart completed', {
+            scope: 'input-handover',
+            sessionId,
+            reason,
+            fence: binding.fence,
+            bindingClose: binding.close,
+            isBound: isBound(),
+            error: error instanceof Error ? error.message : String(error)
+          })
           return deps.serialize(sessionId, () =>
             failed(
               binding.close && isBound()
