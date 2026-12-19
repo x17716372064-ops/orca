@@ -1,6 +1,6 @@
 const GATEWAY_STREAM_TIMEOUT_MS = 30 * 60_000
 const GATEWAY_CONNECT_TIMEOUT_MS = 30_000
-const TRANSIENT_RETRY_DELAY_MS = 800
+const TRANSIENT_RETRY_DELAYS_MS = [800, 2000]
 const TRANSIENT_HTTP_STATUSES = new Set([502, 503, 504])
 
 let gatewayDispatcherPromise: Promise<unknown | undefined> | null = null
@@ -46,20 +46,38 @@ function sleepWithSignal(ms: number, signal?: AbortSignal | null): Promise<void>
 export async function relayGatewayFetch(url: string, init: RequestInit): Promise<Response> {
   const dispatcher = await getRelayGatewayDispatcher()
   const requestInit = (dispatcher ? { ...init, dispatcher } : init) as RequestInit
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const maxRetries = TRANSIENT_RETRY_DELAYS_MS.length
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const response = await fetch(url, requestInit)
-      if (attempt === 0 && !init.signal?.aborted && TRANSIENT_HTTP_STATUSES.has(response.status)) {
+      if (
+        attempt < maxRetries &&
+        !init.signal?.aborted &&
+        TRANSIENT_HTTP_STATUSES.has(response.status)
+      ) {
+        const delayMs = TRANSIENT_RETRY_DELAYS_MS[attempt] ?? 800
+        console.warn('[relay-gateway] transient upstream status, retrying', {
+          attempt: attempt + 1,
+          status: response.status,
+          delayMs
+        })
         await response.body?.cancel().catch(() => undefined)
-        await sleepWithSignal(TRANSIENT_RETRY_DELAY_MS, init.signal)
+        await sleepWithSignal(delayMs, init.signal)
         continue
       }
       return response
     } catch (error) {
-      if (attempt > 0 || init.signal?.aborted) {
+      if (attempt >= maxRetries || init.signal?.aborted) {
         throw error
       }
-      await sleepWithSignal(TRANSIENT_RETRY_DELAY_MS, init.signal)
+      const delayMs = TRANSIENT_RETRY_DELAYS_MS[attempt] ?? 800
+      const message = error instanceof Error ? error.message : String(error)
+      console.warn('[relay-gateway] transient upstream error, retrying', {
+        attempt: attempt + 1,
+        error: message,
+        delayMs
+      })
+      await sleepWithSignal(delayMs, init.signal)
     }
   }
   return fetch(url, requestInit)

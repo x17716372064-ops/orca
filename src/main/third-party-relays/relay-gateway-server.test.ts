@@ -7,7 +7,7 @@ import {
   stopRelayGatewayForTest,
   updateGatewaySessionRoute
 } from './relay-gateway-server'
-import { pipeWebResponse } from './relay-gateway-stream'
+import { pipePeekedSseResponse, pipeWebResponse } from './relay-gateway-stream'
 import {
   clearOfficialCooldownsForTest,
   setOfficialUpstreamOverridesForTest
@@ -633,5 +633,81 @@ describe('relay gateway server', () => {
     } finally {
       process.off('uncaughtException', onUncaught)
     }
+  })
+
+  it('retries twice with backoff on transient upstream 503 before first byte', async () => {
+    let calls = 0
+    const srv = http.createServer((_req, res) => {
+      calls += 1
+      if (calls <= 2) {
+        res.writeHead(503, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ error: { message: 'temporarily unavailable' } }))
+        return
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, attempt: calls }))
+    })
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve))
+    const upUrl = `http://127.0.0.1:${addressPort(srv)}`
+    try {
+      const profile: RelayProfile = {
+        id: 'p1',
+        name: 'Coco',
+        protocol: 'openai',
+        baseUrl: upUrl,
+        authMode: 'openai-api-key',
+        defaultModel: 'gpt-6.2-sol',
+        extraEnv: {},
+        extraArgs: [],
+        enabled: true,
+        cachedModels: ['gpt-6.2-sol'],
+        updatedAt: 1
+      }
+      registerGatewayRoute('sess-transient-503', {
+        agentId: 'codex',
+        protocol: 'openai',
+        activeProfileId: 'p1',
+        activeModelId: 'gpt-6.2-sol',
+        autoFallbackToRelay: false,
+        fallbackProfileId: null,
+        fallbackModel: null,
+        profiles: [profile]
+      })
+      const port = await ensureRelayGatewayPort()
+      const res = await fetch(`http://127.0.0.1:${port}/r/sess-transient-503/v1/responses`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'gpt-6.2-sol', input: 'hi' })
+      })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ ok: true, attempt: 3 })
+      expect(calls).toBe(3)
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()))
+    }
+  })
+
+  it('safely ends peeked SSE response when upstream errors mid-flight', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.error(new TypeError('terminated'))
+      }
+    })
+    const fakeResponse = new Response(stream, {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' }
+    })
+    const reader = fakeResponse.body!.getReader()
+    const streamRes = new PassThrough()
+    const mockRes = streamRes as unknown as http.ServerResponse
+    mockRes.writeHead = (() => mockRes) as unknown as http.ServerResponse['writeHead']
+
+    await pipePeekedSseResponse(
+      fakeResponse,
+      [new TextEncoder().encode('data: {"ok":true}\n\n')],
+      reader,
+      mockRes
+    )
+    expect(mockRes.writableEnded).toBe(true)
   })
 })

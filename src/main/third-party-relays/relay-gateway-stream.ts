@@ -187,23 +187,48 @@ export async function pipePeekedSseResponse(
 ): Promise<void> {
   res.writeHead(upstreamRes.status, filterUpstreamResponseHeaders(upstreamRes))
   for (const chunk of bufferedChunks) {
+    if (res.writableEnded || res.destroyed) {
+      break
+    }
     res.write(Buffer.from(chunk))
   }
   if (!reader) {
-    res.end()
+    if (!res.writableEnded) {
+      res.end()
+    }
     return
   }
+  let closed = false
+  const cancelReader = () => {
+    if (closed) {
+      return
+    }
+    closed = true
+    void reader.cancel().catch(() => undefined)
+    if (!res.writableEnded) {
+      res.end()
+    }
+  }
+  res.on('error', cancelReader)
+  res.on('close', () => {
+    if (!res.writableFinished) {
+      cancelReader()
+    }
+  })
   try {
-    while (true) {
+    while (!closed) {
       const { value, done } = await reader.read()
-      if (done) {
+      if (done || closed) {
         break
       }
-      if (value && value.byteLength > 0) {
+      if (value && value.byteLength > 0 && !res.writableEnded && !res.destroyed) {
         res.write(Buffer.from(value))
       }
     }
+  } catch {
+    cancelReader()
   } finally {
+    closed = true
     if (!res.writableEnded) {
       res.end()
     }

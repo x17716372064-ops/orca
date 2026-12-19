@@ -224,6 +224,9 @@ async function handleGatewayRequest(
   } catch (error) {
     const message =
       error instanceof Error && error.message ? error.message : 'Relay gateway upstream error'
+    if (!controller.signal.aborted) {
+      console.warn('[relay-gateway] upstream request failed', { routeId, targetProfileId, message })
+    }
     if (!res.headersSent) {
       res.writeHead(502, { 'content-type': 'application/json' })
       res.end(
