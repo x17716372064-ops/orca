@@ -80,9 +80,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
 
   /** Share new-chat selection between create and createSupport so client pickers show what create will run. */
   structuredAgentSessionLaunchSeedOptions(
-    agent: StructuredAgentId
+    agent: StructuredAgentId,
+    source: 'chat' | 'configured' = 'configured'
   ): Record<string, string> | undefined {
-    return structuredLaunchSeedOptions(this.requireStore().getSettings(), agent)
+    return structuredLaunchSeedOptions(this.requireStore().getSettings(), agent, source)
   }
 
   async resolveStructuredAgentSessionCreateIntent(
@@ -178,11 +179,9 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     const store = this.requireStore()
     const settings = store.getSettings()
     const seededOptions = structuredLaunchSeedOptions(
-      {
-        ...settings,
-        agentLaunchChoices: input.resumeFrom ? undefined : settings.agentLaunchChoices
-      },
-      input.agent
+      input.resumeFrom ? { ...settings, agentLaunchChoices: undefined } : settings,
+      input.agent,
+      input.seedSource ?? 'configured'
     )
     const rawOptions = input.options ? { ...seededOptions, ...input.options } : seededOptions
     const { options: cleanOptions, rawSelectedModel } = resolveFixedRelaySeedOptions(
