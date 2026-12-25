@@ -1,8 +1,7 @@
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { switchTargetHold } from './switch-target-hold'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
+import { createAntigravityAutomaticSwitchAdapter } from './automatic-switch-antigravity-adapter'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -12,7 +11,6 @@ import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchProvider
 } from '../../../../shared/settings/host-owned-settings'
-import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
 import type {
   AccountSwitchSettings,
   AccountSwitchStatePatch
@@ -26,11 +24,13 @@ import { createOtherSavedAccountCheck } from '../../../providers/accounts/other-
 import type { AntigravityAccountSelectResult } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
-import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import { getThirdPartyRelayStore } from '../../../third-party-relays/relay-secret-store'
-import { runManagedSwitchWithRelayFallback } from '../../../third-party-relays/relay-session-failover'
+import {
+  resolveAutomaticSwitchAfterMs,
+  runManagedSwitchWithRelayFallback
+} from '../../../third-party-relays/relay-session-failover'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
-import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-account-move'
+import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-move-types'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { createPersistedPaneAccountOps } from '../../terminal/identity/terminal-pane-account-match'
 import {
@@ -58,7 +58,12 @@ export type HostAutomaticSwitchAdapterDeps = {
     provider: OrderedAccountProvider
   ) => ReturnType<RuntimeAccountController['hostAccountSelection']>
   usageRateLimits: () => RateLimitService | null
-  hasRecoveredAfter?: (provider: OrderedAccountProvider, key: string, since: number) => boolean
+  hasRecoveredAfter?: (
+    provider: OrderedAccountProvider,
+    key: string,
+    since: number,
+    now: number
+  ) => boolean
   structuredAgentLaunchEnv: (
     provider: OrderedAccountProvider,
     settings: AccountSwitchSettings
@@ -106,9 +111,10 @@ export function createHostAutomaticSwitchAdapters(
   })
   const rec = (p: OrderedAccountProvider) =>
     deps.hasRecoveredAfter
-      ? (k: string, s: number) => deps.hasRecoveredAfter!(p, k, s)
-      : (k: string, s: number) =>
-          roomReadingAt(deps.usageRateLimits()?.cachedAccountUsage(p, true), p, k, s) !== undefined
+      ? (k: string, s: number, now: number) => deps.hasRecoveredAfter!(p, k, s, now)
+      : (k: string, s: number, now: number) =>
+          roomReadingAt(deps.usageRateLimits()?.cachedAccountUsage(p, true), p, k, s, now) !==
+          undefined
   const claudeTerminal = createClaudeAutomaticTerminalAdapter(
     terminalRuntime,
     () => revision,
@@ -133,16 +139,12 @@ export function createHostAutomaticSwitchAdapters(
         terminal.hostAccount
       ),
       label,
-      after: () => {
-        const cfg = getThirdPartyRelayStore()?.getSettings().thirdPartyRelays
-        const hasRelayFallback =
-          cfg?.masterEnabled &&
-          (cfg.bindings?.[provider]?.autoFallbackToRelay ||
-            cfg.overrides?.some((o) => o.enabled && o.autoFallbackToRelay))
-        return hasRelayFallback
-          ? Math.min(automaticAccountSwitchAfter(deps.settings(), provider), 0)
-          : automaticAccountSwitchAfter(deps.settings(), provider)
-      },
+      after: () =>
+        resolveAutomaticSwitchAfterMs(
+          getThirdPartyRelayStore()?.getSettings().thirdPartyRelays,
+          provider,
+          automaticAccountSwitchAfter(deps.settings(), provider)
+        ),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => deps.stateKey(provider, now),
       hasOtherAccount: () => otherSavedAccount(deps.settings()),
@@ -165,12 +167,12 @@ export function createHostAutomaticSwitchAdapters(
         : {}),
       switch: async (input) => {
         if (inFlightSwitch) {
-          await withTimeoutResult(inFlightSwitch, 15_000)
-          return
+          const wait = await withTimeoutResult(inFlightSwitch, 15_000)
+          return input.stop?.(wait.ok ? 'waiting' : 'timeout')
         }
         const selection = deps.hostAccountSelection(provider)
         if (!selection?.accountMutationIdle()) {
-          return
+          return input.stop?.(selection ? 'waiting' : 'could-not-check')
         }
         let releaseFlight!: () => void
         const flight = new Promise<void>((resolve) => {
@@ -187,26 +189,43 @@ export function createHostAutomaticSwitchAdapters(
             import('../lifecycle/structured-session-recovery-options')
           ])
           return await runManagedSwitchWithRelayFallback({
-            provider, cuts: input.cuts,
+            provider,
+            cuts: input.cuts,
             automaticAccountSwitching: deps.settings().automaticAccountSwitching === true,
             relayConfig: getThirdPartyRelayStore()?.getSettings().thirdPartyRelays,
             runOfficialSwitch: () =>
               switchAccountAfterLimit(
                 { ...input, provider },
                 {
-                  lane: MANAGED_ACCOUNT_LANES[provider], settings: deps.settings,
-                  saveState: (patch) => { store.updateSettings?.(patch) },
+                  lane: MANAGED_ACCOUNT_LANES[provider],
+                  settings: deps.settings,
+                  saveState: (patch) => {
+                    store.updateSettings?.(patch)
+                  },
                   rateLimits: deps.usageRateLimits(),
-                  hasRecoveredAfter: deps.hasRecoveredAfter ? (k: string, s: number) => deps.hasRecoveredAfter!(provider, k, s) : undefined,
-                  markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
+                  hasRecoveredAfter: deps.hasRecoveredAfter
+                    ? (k: string, s: number, now: number) =>
+                        deps.hasRecoveredAfter!(provider, k, s, now)
+                    : undefined,
+                  markSignedOut: (id, signedOutAt) =>
+                    selection.markAccountSignedOut(id, signedOutAt),
                   now: Date.now,
-                  launchEnv: () => ({ ...process.env, ...deps.structuredAgentLaunchEnv(provider, deps.settings()) }),
-                  launchHome: deps.launchHome, hostLaunchHome: () => deps.hostLaunchHome(provider),
+                  launchEnv: () => ({
+                    ...process.env,
+                    ...deps.structuredAgentLaunchEnv(provider, deps.settings())
+                  }),
+                  launchHome: deps.launchHome,
+                  hostLaunchHome: () => deps.hostLaunchHome(provider),
                   transcript: async (record, env, assertCurrent) => {
                     const cache = transcripts.get(record) ?? {}
                     transcripts.set(record, cache)
-                    const recovery = await structuredSessionRecoveryOptions(record, env, { cache, resolveWorkspacePath: deps.resolveWorkspacePath, assertCurrent })
-                    return recovery.transcriptPath
+                    return (
+                      await structuredSessionRecoveryOptions(record, env, {
+                        cache,
+                        resolveWorkspacePath: deps.resolveWorkspacePath,
+                        assertCurrent
+                      })
+                    ).transcriptPath
                   },
                   canPrepare: selection.accountMutationIdle,
                   select: (id, beforeCommit) => selection.selectHostAccountIfIdle(id, beforeCommit)
@@ -223,51 +242,7 @@ export function createHostAutomaticSwitchAdapters(
     }
   }
 
-  const antigravityAdapter: AutomaticSwitchAdapter = {
-    provider: 'antigravity',
-    label: 'Antigravity',
-    targetHold: switchTargetHold('antigravity', deps.settings, deps.usageRateLimits),
-    after: () =>
-      deps.isAgyHost() ? automaticAccountSwitchAfter(deps.settings(), 'antigravity') : Infinity,
-    idle: () => true,
-    stateKey: (now) =>
-      deps.stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
-    ...onwardAdapterMethods('antigravity', deps.settings, deps.launchAccountId),
-    terminal: agyTerminal,
-    followHostMove: followAgyHostMove(deps, AGY_HOST_SELECTION.target),
-    switch: async (input) => {
-      const store = deps.requireStore()
-      if (
-        !(await (deps.isAgyHostReady ? deps.isAgyHostReady() : deps.isAgyHost())) ||
-        !store.flushPendingOrThrowAsync ||
-        !store.updateSettings
-      ) {
-        return
-      }
-      const rateLimits = deps.usageRateLimits()
-      const { switchAntigravityAfterLimit } =
-        await import('../../../providers/accounts/automatic-antigravity-account-switch')
-      return switchAntigravityAfterLimit(input, {
-        runtime: {
-          requireStore: () => store,
-          getUsageRateLimits: () => rateLimits,
-          onAntigravityAccountSwitched: (change) => deps.onAntigravityAccountSwitched(change)
-        },
-        settings: deps.settings,
-        saveState: (patch) => {
-          store.updateSettings?.(patch)
-        },
-        flushState: () =>
-          store.flushPendingOrThrowAsync!({
-            drainToStableGeneration: false,
-            trackedOnly: true
-          }),
-        launchEnvironment: (value) =>
-          resolveHostStructuredAgentLaunchEnvironment('antigravity', value, true),
-        now: Date.now
-      })
-    }
-  }
+  const antigravityAdapter = createAntigravityAutomaticSwitchAdapter(deps, agyTerminal)
 
   const dataAdapter = (provider: ManagedDataAccountProvider, label: string) =>
     createManagedDataSwitchAdapter(provider, label, {
@@ -290,11 +265,9 @@ export function createHostAutomaticSwitchAdapters(
     }
   })
   return new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
-    ...[
-      managedAdapter('claude', 'Claude'),
-      managedAdapter('codex', 'Codex'),
-      antigravityAdapter
-    ].map((adapter) => [adapter.provider, adapter] as const),
+    ['claude', managedAdapter('claude', 'Claude')],
+    ['codex', managedAdapter('codex', 'Codex')],
+    ['antigravity', antigravityAdapter],
     ['opencode', openCode],
     ['opencode2', openCode],
     ['devin', devin]

@@ -124,3 +124,15 @@ export async function runManagedSwitchWithRelayFallback(args: {
     }) ?? officialSwitch
   )
 }
+
+export function resolveAutomaticSwitchAfterMs(
+  relayConfig: ThirdPartyRelayConfig | undefined,
+  provider: AutomaticSwitchProvider,
+  configuredAfterMs: number
+): number {
+  const hasRelayFallback =
+    relayConfig?.masterEnabled &&
+    (relayConfig.bindings?.[provider]?.autoFallbackToRelay ||
+      relayConfig.overrides?.some((o) => o.enabled && o.autoFallbackToRelay))
+  return hasRelayFallback ? Math.min(configuredAfterMs, 0) : configuredAfterMs
+}

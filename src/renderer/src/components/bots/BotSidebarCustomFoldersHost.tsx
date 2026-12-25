@@ -15,11 +15,11 @@ import {
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
+import type { BotSidebarEntry } from '../../../../shared/bots/sidebar/bot-sidebar-entries'
 import {
   botPreviewSignal,
   type BotPreviewFacts
-} from '../../../../shared/bots/bot-collapsed-preview'
+} from '../../../../shared/bots/sidebar/bot-collapsed-preview'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
 type BotFolderPreviewFact = BotPreviewFacts & {

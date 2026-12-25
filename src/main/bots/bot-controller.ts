@@ -1,53 +1,53 @@
 import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
-import { BotShareNameChanges } from './bot-share-name-changes'
+import { BotShareNameChanges } from './sharing/bot-share-name-changes'
 import {
+  applyBotRelaySelectionIfPresent,
   type BotAllocationCheckpoint,
   type BotEdit,
   type BotHomeAgentUpdate,
   type BotStore,
-  findBotDeleteWorkspace,
+  finalizeUpdatedBotSave,
   persistBotStore,
   requireBotStore,
   type BotHomeFollowChanges,
   type BotHomeSave,
   saveHomePermissionFollowed,
   requireStoredBot,
-  saveBotHomeChange
+  saveBotHomeChange,
+  teardownDeletedBotWorkspaceAndHome,
+  writeImportedBotReply
 } from './bot-controller-store'
+import { saveClearedHome, type ClearedBotChat } from './bot-home-clear'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
-import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
-import { join } from 'node:path'
 import type { BotPictureRevision } from '../../shared/bot-avatar'
 import type { Bot } from '../../shared/bot-types'
-import { botFolderName } from '../../shared/bots/bot-folder-name'
+import { botFolderName } from '../../shared/bots/folders/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
-import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
-import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
-import {
-  applyBotUpdates,
-  type BotCreateParams,
-  type BotDeleteParams
-} from '../../shared/rpc-contract/bots-params'
+import { areHostBotsEnabled, assertHostBotsEnabled } from './access/bot-team-policy'
+import type { BotCreateParams, BotDeleteParams } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import { botOfferCreation } from './bot-offer-creation'
-import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
-import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
+import { botOfferCreation } from './requests/bot-offer-creation'
+import {
+  assertBotOwnsHome,
+  type BotHomeFilesystem,
+  type BotSpecialty,
+  botHomeFolder,
+  readBotRoster
+} from './bot-home'
+import { type BotSlackIcons, botSlackIconsOf } from './connectors/bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
-import { stampBotLinkOwners } from '../../shared/bot-link-owners'
 import {
   BotAvatarUploadGate,
   botForManualPicture,
   knownBotPicture,
   readBotHomePicture
-} from './bot-avatar-revision'
+} from './avatars/bot-avatar-revision'
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-allocation'
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
-import { applyCreatedBotRelayOverrideToConfig } from '../../shared/third-party-relays/relay-bot-override'
-import { getThirdPartyRelayStore } from '../third-party-relays/relay-secret-store'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -94,12 +94,13 @@ export class BotController {
   constructor(private readonly deps: BotControllerDependencies) {
     this.memory = hostBotMemoryRecord(deps.filesystem)
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
+    const requireStore = () => requireBotStore(deps.getStore())
     this.avatarUploads = new BotAvatarUploadGate(
       {
         filesystem: deps.filesystem,
         botsRoot: deps.botsRoot,
         notifyBotsWritten: deps.notifyBotsWritten,
-        requireStore: () => requireBotStore(deps.getStore()),
+        requireStore,
         requireBot: requireStoredBot
       },
       (work) => this.serialize(work)
@@ -119,17 +120,20 @@ export class BotController {
     return this.deps.getStore()?.getBots?.() ?? []
   }
 
+  private requireStore(): BotStore {
+    return requireBotStore(this.deps.getStore())
+  }
+
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
   async generationRevision(
     botId: string,
     seen: number,
     epoch?: string
   ): Promise<BotPictureRevision> {
-    const store = requireBotStore(this.deps.getStore())
-    const listed = requireStoredBot(store, botId)
+    const listed = requireStoredBot(this.requireStore(), botId)
     const home = await readBotHomePicture(this.deps, listed)
     return this.serialize(async () => {
-      const currentStore = requireBotStore(this.deps.getStore())
+      const currentStore = this.requireStore()
       const current = requireStoredBot(currentStore, botId)
       if (
         current !== listed ||
@@ -138,7 +142,7 @@ export class BotController {
       ) {
         return { revision: seen, epoch }
       }
-      const bot = knownBotPicture(home)
+      const bot = await knownBotPicture(this.deps, home)
       if (listed !== bot) {
         currentStore.saveBot(bot)
         this.deps.notifyBotsWritten(false)
@@ -156,35 +160,21 @@ export class BotController {
     }
   }
 
-  /** Each bot with what it is for, read from its SOUL.md now, so an edit shows at once. */
-  async roster(): Promise<BotRosterEntry[]> {
-    const soul = (bot: Bot) =>
-      this.deps.filesystem.readText(join(botHomeFolder(bot, this.deps.botsRoot()), 'SOUL.md'))
-    return Promise.all(
-      this.list().map(async (bot) => ({
-        ...botRosterFields(bot),
-        specialty: soulSpecialty(await soul(bot))
-      }))
-    )
+  private readonly specialties = new Map<string, BotSpecialty>()
+
+  async roster() {
+    return readBotRoster(this.list(), this.deps.filesystem, this.deps.botsRoot(), this.specialties)
   }
 
   /** `origin`: made from a link (with its sharer's SOUL.md) or a built-in template; its first turn runs
    *  first-run rules like any new bot's. */
   create(input: BotCreateParams, origin?: BotOrigin): Promise<Bot> {
     return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
+      const store = this.requireStore()
       const bot = await this.makeBot(store, input, origin)
       store.saveBot(bot)
       await persistBotStore(store)
-      const relayStore = input.relaySelection ? getThirdPartyRelayStore() : null
-      if (relayStore && input.relaySelection) {
-        const nextRelays = applyCreatedBotRelayOverrideToConfig(
-          relayStore.getSettings().thirdPartyRelays,
-          bot,
-          input.relaySelection
-        )
-        relayStore.updateSettings({ thirdPartyRelays: nextRelays }, { notifyListeners: true })
-      }
+      applyBotRelaySelectionIfPresent(bot, input.relaySelection)
       this.deps.notifyBotsWritten(true)
       return bot
     })
@@ -208,33 +198,26 @@ export class BotController {
     const name = freeBotName(store.getBotsIncludingPending?.() ?? store.getBots(), input.name)
     const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
     const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
-    const reply = input.importFrom?.reply?.trim()
-    if (reply) {
-      // The old bot's own words: read as data by the import, never sent as a turn.
-      const home = botHomeFolder(bot, this.deps.botsRoot())
-      await this.deps.filesystem.makeDirectory(join(home, 'import'))
-      await this.deps.filesystem.writeText(join(home, BOT_IMPORT_REPLY_FILE), `${reply}\n`)
-    }
+    await writeImportedBotReply({
+      bot,
+      reply: input.importFrom?.reply,
+      botsRoot: this.deps.botsRoot(),
+      filesystem: this.deps.filesystem
+    })
     return bot
   }
 
   /** A hidden home for a bot group, made as a bot's is: `<bots root>/group-<slug>` in Bots. */
   createGroupHome(name: string, agent: Bot['agent']) {
     return this.serialize(() =>
-      makeBotsHome(
-        this.deps,
-        requireBotStore(this.deps.getStore()),
-        `group-${botFolderName(name)}`,
-        name,
-        agent
-      )
+      makeBotsHome(this.deps, this.requireStore(), `group-${botFolderName(name)}`, name, agent)
     )
   }
 
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
   update(botId: string, edit: BotEdit): Promise<Bot> {
     return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
+      const store = this.requireStore()
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
@@ -245,34 +228,33 @@ export class BotController {
       )
       const bot =
         updates.avatar !== undefined
-          ? botForManualPicture(this.deps, home, () => store.getFolderWorkspaces())
+          ? await botForManualPicture(this.deps, home, () => store.getFolderWorkspaces())
           : pictureChoice
-            ? knownBotPicture(home)
+            ? await knownBotPicture(this.deps, home)
             : home.bot
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
       }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
-      // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
-      // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
-      if (pictureChoice) {
-        delete updated.generatedOverMascot
-        updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
-      }
-      const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
-      if (home.known || pictureChoice) {
-        await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
-      }
-      if (next.name !== bot.name) {
-        store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
-      }
-      store.saveBot(next)
-      this.shareNames.saved(bot, next)
-      this.deps.notifyBotsWritten(next.name !== bot.name)
-      if (next.agent !== bot.agent) {
-        this.deps.botAgentChanged?.(next)
-      }
-      return next
+      return finalizeUpdatedBotSave({
+        store,
+        bot,
+        updates,
+        pictureChoice,
+        homeKnown: home.known,
+        accountUserId: this.deps.accountUserId?.() ?? null,
+        botsRoot: this.deps.botsRoot(),
+        filesystem: this.deps.filesystem,
+        onWritten: (prev, next, renamed) => {
+          if (home.known || pictureChoice) {
+            this.specialties.delete(prev.id)
+          }
+          this.shareNames.saved(prev, next)
+          this.deps.notifyBotsWritten(renamed)
+          if (next.agent !== prev.agent) {
+            this.deps.botAgentChanged?.(next)
+          }
+        }
+      })
     })
   }
 
@@ -302,8 +284,14 @@ export class BotController {
    *  bot_not_shared, writing nothing, once a teammate's share is gone. */
   setHome(id: string, of: BotHomeOf, home: BotHomeSave, agent?: BotHomeAgentUpdate): Promise<Bot> {
     return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
-      const { previous, next } = await saveBotHomeChange(this.deps, store, id, of, home, agent)
+      const { previous, next } = await saveBotHomeChange(
+        this.deps,
+        this.requireStore(),
+        id,
+        of,
+        home,
+        agent
+      )
       this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
       if (next.agent !== previous.agent) {
@@ -313,6 +301,9 @@ export class BotController {
     })
   }
 
+  /** Not a user edit: a chat was cleared in place, which begins again the Home it is. */
+  homeCleared = (chat: ClearedBotChat) => this.serialize(() => saveClearedHome(this.deps, chat))
+
   /** Not a user edit: the mode each of Default bots' Home chats now follows, by bot. */
   setHomePermissionFollowed(changes: ReadonlyMap<string, BotHomeFollowChanges>): Promise<void> {
     return this.serialize(async () => saveHomePermissionFollowed(this.deps, changes))
@@ -321,20 +312,21 @@ export class BotController {
   /** Its owner's first turn in its Chat is handled, so first-run rules end; a no-op for a bot not in them. */
   endFirstRun(botId: string): Promise<void> {
     return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
+      const store = this.requireStore()
       const bot = store.getBots().find((entry) => entry.id === botId)
-      if (bot?.firstRun) {
-        const { firstRun: _done, remoteOfferKickoff: _remoteOfferKickoff, ...rest } = bot
-        store.saveBot({ ...rest, updatedAt: Date.now() })
-        this.deps.notifyBotsWritten(false)
+      if (!bot?.firstRun) {
+        return
       }
+      const { firstRun: _done, remoteOfferKickoff: _remoteOfferKickoff, ...rest } = bot
+      store.saveBot({ ...rest, updatedAt: Date.now() })
+      this.deps.notifyBotsWritten(false)
     })
   }
 
   delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
     const { botId, deleteFolder } = params
     return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
+      const store = this.requireStore()
       const bot = requireStoredBot(store, botId, includePending)
       const folderPath = botHomeFolder(bot, this.deps.botsRoot())
       if (deleteFolder) {
@@ -344,19 +336,17 @@ export class BotController {
       await this.deps.deleteBotAutomations(botId)
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.
       await this.deps.leaveBotGroups?.(botId)
-      // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
-      if (workspace) {
-        // Stops the workspace's processes, which could otherwise hold the folder open.
-        await this.deps.deleteFolderWorkspace(workspace.id)
-      }
-      await suspendBotOwnSkillsSync(botId, folderPath, async () => {
-        if (deleteFolder) {
-          // Before the record goes, so a failed removal can be retried.
-          await this.deps.filesystem.removeTree(folderPath)
-        }
-        store.removeBot(bot)
+      await teardownDeletedBotWorkspaceAndHome({
+        store,
+        bot,
+        folderPath,
+        deleteFolder: Boolean(deleteFolder),
+        includePending,
+        deleteFolderWorkspace: this.deps.deleteFolderWorkspace,
+        removeTree: this.deps.filesystem.removeTree,
+        suspendSkillsSync: suspendBotOwnSkillsSync
       })
+      this.specialties.delete(bot.id)
       this.avatarUploads.forget(bot.id)
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)

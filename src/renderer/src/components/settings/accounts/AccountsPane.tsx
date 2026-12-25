@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { withManagedAccountDisplayNames } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { useObservedAccountUsage } from './use-observed-account-usage'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -32,7 +32,7 @@ import type {
 } from './accounts-pane-types'
 import { EMPTY_WSL_DISTROS, getSelectedAccountRuntime } from './scope/accounts-pane-runtime'
 import { getRuntimeSentenceLabel } from '../../../lib/provider-accounts/account-runtime-label'
-import { createAccountsPaneRunners } from './accounts-pane-account-actions'
+import { createAccountsPaneRunners, createRetryTarget } from './accounts-pane-account-actions'
 import { renderAccountsLocationSection } from './scope/accounts-pane-location-section'
 import { isSystemDefaultActive } from './scope/system-default-lanes'
 import { renderClaudeAccountsSection } from './claude/accounts-pane-claude-section'
@@ -94,9 +94,6 @@ export function AccountsPane({
   // Late select/remove results belong to their original owner, not the newly shown host.
   const accountOwnerKey = getProviderAccountsOwnerKey(accountOwner)
   const currentAccountOwnerKeyRef = useRef(accountOwnerKey)
-  useEffect(() => {
-    currentAccountOwnerKeyRef.current = accountOwnerKey
-  }, [accountOwnerKey])
   const isCurrentAccountOwner = (): boolean => currentAccountOwnerKeyRef.current === accountOwnerKey
   // Keep real names separate so scope labels cannot interpolate prose fallbacks.
   const remoteServerName = isRemoteAccountScope
@@ -229,6 +226,15 @@ export function AccountsPane({
       fetchSettings: appStoreActions.fetchSettings,
       recordFeatureInteraction
     })
+  const [register] = useState(() => createRetryTarget(accountOwnerKey))
+  useLayoutEffect(() => {
+    currentAccountOwnerKeyRef.current = accountOwnerKey
+    return register({ codex: runCodexAccountAction, claude: runClaudeAccountAction }, roster)
+  })
+  const isDefaultLaneActive = (
+    accounts: Parameters<typeof isSystemDefaultActive>[0],
+    visible: Parameters<typeof isSystemDefaultActive>[1]
+  ) => isSystemDefaultActive(accounts, visible, accountRuntime, accountVisibilityOptions)
   const baseModel: AccountsPaneSectionModel = {
     settings,
     accountOrder: accountOrder && {
@@ -258,13 +264,7 @@ export function AccountsPane({
     claudeAction,
     visibleClaudeAccounts,
     systemClaudeActive:
-      roster.claudeAccountsLoaded &&
-      isSystemDefaultActive(
-        claudeAccounts,
-        visibleClaudeAccounts,
-        accountRuntime,
-        accountVisibilityOptions
-      ),
+      roster.claudeAccountsLoaded && isDefaultLaneActive(claudeAccounts, visibleClaudeAccounts),
     setRemoveClaudeTarget,
     renameTarget,
     setRenameTarget,
@@ -275,13 +275,7 @@ export function AccountsPane({
     codexAction,
     visibleCodexAccounts,
     systemCodexActive:
-      roster.codexAccountsLoaded &&
-      isSystemDefaultActive(
-        codexAccounts,
-        visibleCodexAccounts,
-        accountRuntime,
-        accountVisibilityOptions
-      ),
+      roster.codexAccountsLoaded && isDefaultLaneActive(codexAccounts, visibleCodexAccounts),
     ...codexStatus,
     codexAccountsLoaded: roster.codexAccountsLoaded,
     claudeAccountsLoaded: roster.claudeAccountsLoaded,
@@ -318,8 +312,21 @@ export function AccountsPane({
     matches(getAccountsLocationSearchEntries())
       ? renderAccountsLocationSection(model, t)
       : null
+  const remoteCliUsage: Parameters<typeof renderAccountsUsageSections>[0]['remoteCliUsage'] =
+    !readsOwnerLocalAccounts && scopeEnvironmentId
+      ? {
+          environmentId: scopeEnvironmentId,
+          hostLabel: remoteServerLabel ?? '',
+          rateLimits: remoteRateLimits,
+          loaded: roster.ownerUsage?.environmentId === scopeEnvironmentId,
+          onRefreshed: (provider, next) =>
+            roster.applyRemoteUsageSnapshot(scopeEnvironmentId, provider, next)
+        }
+      : null
   const providerSections = [
-    !isWebClientLocation() ? renderThirdPartyRelaysAccountSection({ settings, updateSettings, matches, t }) : null,
+    !isWebClientLocation()
+      ? renderThirdPartyRelaysAccountSection({ settings, updateSettings, matches, t })
+      : null,
     codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
     claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
     matches(getAccountsAntigravitySearchEntries()) ? (
@@ -374,17 +381,7 @@ export function AccountsPane({
       accountOwnerKey,
       isRemoteAccountScope,
       readsOwnerGrokCursor: readsOwnerLocalAccounts,
-      remoteCliUsage:
-        !readsOwnerLocalAccounts && scopeEnvironmentId
-          ? {
-              environmentId: scopeEnvironmentId,
-              hostLabel: remoteServerLabel ?? '',
-              rateLimits: remoteRateLimits,
-              loaded: roster.ownerUsage?.environmentId === scopeEnvironmentId,
-              onRefreshed: (provider, next) =>
-                roster.applyRemoteUsageSnapshot(scopeEnvironmentId, provider, next)
-            }
-          : null,
+      remoteCliUsage,
       usageCredentialHost,
       usageCredentialHostNamed,
       usageHostSettings,

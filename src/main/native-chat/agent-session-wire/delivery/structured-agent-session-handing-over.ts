@@ -3,8 +3,10 @@
 
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { UnopenedSendJournal } from './structured-agent-session-unopened-send-withdrawal'
+import type { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
+import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 
 /** Live handles and finite recovery snapshots identify their own handover windows. */
 type HandoverJournal = AgentSessionJournal | Pick<UnopenedSendJournal, 'snapshot' | 'submission'>
@@ -182,4 +184,122 @@ function hasSubmissionSnapshot(
   journal: HandoverJournal
 ): journal is HandoverJournal & { submission: (id: string) => AgentJournalSubmission | undefined } {
   return 'submission' in journal && typeof journal.submission === 'function'
+}
+
+export function isHandoverPermissionTransitionNeeded(
+  mode: string | null | undefined,
+  reason: string,
+  bindingPermissionMode: unknown,
+  requiresAcquisition: boolean
+): mode is NonNullable<typeof mode> {
+  return Boolean(
+    mode && (reason === 'auto' || mode !== bindingPermissionMode || requiresAcquisition)
+  )
+}
+
+export function shouldAcquireHandoverPermission(
+  reason: string,
+  latest: unknown,
+  bindingPermissionMode: unknown,
+  requiresAcquisition?: boolean
+): boolean {
+  return (
+    (reason === 'auto' && latest === 'auto') ||
+    (Boolean(latest) && (requiresAcquisition ?? latest !== bindingPermissionMode))
+  )
+}
+
+export function resolveHandoverCatchFailure(args: {
+  aborted: boolean
+  lastEndedChild: Parameters<typeof structuredAgentSessionEndedChildFailure>[0] | undefined
+  bindingClosedAndBound: boolean
+  error: unknown
+  cancelledFact: { failure: unknown }
+  unverifiableRefusal: { refusal: unknown }
+  startupFailureFact: (err: unknown) => { failure: unknown }
+  endedFailure: (ended: Parameters<typeof structuredAgentSessionEndedChildFailure>[0]) => unknown
+}) {
+  if (args.aborted) {
+    return (
+      (args.lastEndedChild?.cause === 'exit' ? args.endedFailure(args.lastEndedChild) : null) ??
+      args.cancelledFact
+    )
+  }
+  return args.bindingClosedAndBound ? args.unverifiableRefusal : args.startupFailureFact(args.error)
+}
+
+export function resolveHandoverUnreadyChildCause(args: {
+  ended: Parameters<typeof structuredAgentSessionEndedChildFailure>[0] | undefined
+  child: { fence?: number; generation?: string | null } | undefined
+  sameChild: (
+    ended: Parameters<typeof structuredAgentSessionEndedChildFailure>[0],
+    child: NonNullable<typeof args.child>
+  ) => boolean
+  endedFailure: typeof structuredAgentSessionEndedChildFailure
+  startFailedFact: { failure: unknown }
+}) {
+  return (
+    (args.ended && (!args.child || args.sameChild(args.ended, args.child))
+      ? args.endedFailure(args.ended)
+      : undefined) ?? args.startFailedFact
+  )
+}
+
+export function assertHandoverEvictedBinding(args: {
+  ownsInput: boolean
+  hasChild: boolean
+  ended: { rootGone?: boolean; cause?: string } | undefined
+  isSameBinding: boolean
+}): void {
+  if (
+    !args.ownsInput ||
+    args.hasChild ||
+    !args.ended ||
+    !args.isSameBinding ||
+    !args.ended.rootGone ||
+    args.ended.cause !== 'evict'
+  ) {
+    throw new Error('input continuation lost its provider binding')
+  }
+}
+
+export function handoverHostOptionalCallbacks(
+  deps: Pick<
+    StructuredAgentSessionDeliveryLoopDeps,
+    'clearProviderHandoff' | 'onMessageAdmitted' | 'captureTurnBaseline' | 'childOnOtherAccount'
+  >,
+  sessionId: string,
+  accountDue: (signal?: AbortSignal) => Promise<boolean>
+) {
+  return {
+    ...(deps.clearProviderHandoff
+      ? { clearProviderHandoff: () => deps.clearProviderHandoff!(sessionId) }
+      : {}),
+    ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
+    ...(deps.captureTurnBaseline
+      ? {
+          captureTurnBaseline: (id: string, signal?: AbortSignal, skipSnapshot?: boolean) =>
+            deps.captureTurnBaseline!(sessionId, id, signal, skipSnapshot)
+        }
+      : {}),
+    ...(deps.childOnOtherAccount ? { accountRefreshDue: accountDue } : {})
+  }
+}
+
+export function handoverHostBaseCallbacks(
+  deps: StructuredAgentSessionDeliveryLoopDeps,
+  sessionId: string
+) {
+  return {
+    currentWork: () => deps.currentWork(sessionId),
+    readWork: deps.readWork(sessionId),
+    childWork: () => deps.readChildWork(sessionId),
+    childWorkOpen: () => deps.childWorkOpen(sessionId),
+    now: deps.now,
+    acquireAborts: deps.acquireAborts,
+    deliveryOrder: deps.deliveryOrder,
+    workChanged: () => deps.workChanged?.(sessionId),
+    holdClosedInput: (id: string, fence: number, cause: UnsentSendHold['cause']) =>
+      deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve()
+  }
 }

@@ -2,6 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import {
+  PI_BOT_TOOLS_EXTENSION_FILE,
+  PI_BOT_TOOLS_EXTENSION_SOURCE,
+  type piBotToolsConfig
+} from '../../../bots/bot-tools-pi'
+
 /** Writes an extension Orca loads into Pi once per content change and returns its path. */
 export async function writePiExtensionFile(
   directory: string,
@@ -23,4 +29,23 @@ export async function writePiExtensionFile(
     throw error
   }
   return path
+}
+
+export async function resolvePiBotToolsLaunch(
+  dataDirectory: string,
+  botServers: ReturnType<typeof piBotToolsConfig>
+) {
+  if (!botServers) {
+    return {}
+  }
+  return {
+    botTools: {
+      extension: await writePiExtensionFile(
+        dataDirectory,
+        PI_BOT_TOOLS_EXTENSION_FILE,
+        PI_BOT_TOOLS_EXTENSION_SOURCE
+      ),
+      servers: botServers
+    }
+  }
 }

@@ -1,7 +1,23 @@
+import { ensureSanitizedCodexHomeIfPolluted } from '../../configuration/homes/codex-plus-isolation'
+import { CODEX_DISABLE_PLUGINS_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
+import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import { CODEX_PERMISSION_CONFIG_ROOTS } from '../../../../shared/agent-launch/permissions/agent-permission-args'
 import { parse as parseToml } from 'smol-toml'
 import { parseTomlKeyPath } from '../../configuration/toml/config-toml-key-path'
 import { StructuredAgentArgumentsError } from '../../../native-chat/agent-launch/structured-agent-arguments-error'
+import { codexReadOnlyThreadConfig } from '../prompts/codex-read-only-thread-config'
+import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
+import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
+import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-server-names'
+import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import { waitForConfirmedCodexThreadUnload } from '../../app-server/codex-thread-closings'
+import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
+import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
+import {
+  agentSessionAccountHomesEqual,
+  type LegacyAgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 const VALUE_OPTIONS = new Set([
   '-c',
@@ -111,6 +127,22 @@ export function codexStructuredLaunchArgs(tokens: readonly string[]): string[] {
   return args
 }
 
+/** Builds the app-server argv: hooks-off precedes user args so user hooks.state wins, while read-only disables plugins last so initialize cannot clone marketplaces before thread/start. */
+export function codexAppServerArgs(
+  prefixArgs: readonly string[],
+  codexHome: string,
+  userArgs: readonly string[],
+  readOnly: boolean
+): string[] {
+  return [
+    ...prefixArgs,
+    ...codexOrcaHooksOffArgs(codexHome),
+    ...userArgs,
+    ...(readOnly ? CODEX_DISABLE_PLUGINS_ARGS : []),
+    'app-server'
+  ]
+}
+
 /**
  * The MCP server names the user's own `-c`/`--config` overrides set (`mcp_servers.<name>.…`, or a
  * whole `mcp_servers={…}` table, which replaces the ones before it), applied in order as Codex
@@ -168,4 +200,84 @@ function configMcpServerNames(override: string): { names: string[]; table: boole
   } catch {
     return { names: [], table: true }
   }
+}
+
+export async function sanitizeCodexAccountHome(
+  rawCodexHome: string,
+  accountHomePath: string
+): Promise<{ codexHome: string; effectiveAccountHomePath: string }> {
+  const codexHome = await ensureSanitizedCodexHomeIfPolluted(rawCodexHome)
+  return {
+    codexHome,
+    effectiveAccountHomePath: codexHome !== rawCodexHome ? codexHome : accountHomePath
+  }
+}
+
+export async function resolveCodexThreadConfig(
+  readOnly: ReadOnlySessionMode | null,
+  tools: Awaited<ReturnType<typeof deliverHostMcpServers>>,
+  codexHome: string,
+  sessionId: string
+) {
+  if (readOnly) {
+    return codexReadOnlyThreadConfig(readOnly)
+  }
+  if (tools.servers.length === 0) {
+    return null
+  }
+  const { codexBotToolsThreadConfig, readCodexStdioToolNames } =
+    await import('../../../bots/bot-tools-codex')
+  return codexBotToolsThreadConfig(tools, await readCodexStdioToolNames(codexHome), sessionId)
+}
+
+export async function resolveCodexHostTools(args: {
+  basis: StructuredAgentLaunchBasis
+  sessionId: string
+  relays: boolean
+  environment: Record<string, string>
+  codexHome: string
+  launchDirectory: string
+  userArgs: readonly string[]
+}) {
+  const offered = await args.basis.toolServers(args.relays)
+  const tools = await deliverHostMcpServers(args.sessionId, 'Codex', offered, async () => [
+    ...(await agentOwnMcpServerNames(
+      'codex',
+      { ...args.environment, CODEX_HOME: args.codexHome, ORCA_CODEX_HOME: undefined },
+      args.launchDirectory
+    )),
+    ...codexArgsMcpServerNames(args.userArgs)
+  ])
+  if (offered.front !== null && !tools.usesRelay) {
+    pinProviderRelayFront(args.sessionId, null)
+  }
+  return tools
+}
+
+export async function moveCodexThreadIfAccountChanged(args: {
+  kept: boolean
+  passive: boolean | undefined
+  resumeThreadId: string | null
+  accountHome: LegacyAgentSessionAccountHome
+  recordHome: LegacyAgentSessionAccountHome
+  sessionId: string
+  current: () => boolean
+  checkNamed?: () => Promise<void>
+}): Promise<void> {
+  const moving = !agentSessionAccountHomesEqual(args.accountHome, args.recordHome)
+  if (args.kept || args.passive || !args.resumeThreadId || !moving) {
+    return
+  }
+  if (!(await waitForConfirmedCodexThreadUnload(args.resumeThreadId))) {
+    throw new KeptProviderRelayUnreachableError(args.sessionId, 'tree-close-unproven')
+  }
+  if (!args.current()) {
+    throw new Error('Codex launch superseded')
+  }
+  await moveCodexThreadIntoAccountHome({
+    checkNamed: args.checkNamed,
+    threadId: args.resumeThreadId,
+    fromHome: args.recordHome.path,
+    toHome: args.accountHome.path
+  })
 }

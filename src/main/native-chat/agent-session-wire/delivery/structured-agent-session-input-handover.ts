@@ -2,11 +2,21 @@ import {
   accountSwitchRefreshDue,
   createFreshInputAdmission
 } from './structured-agent-session-fresh-input-admission'
+import { assertRestartKeptConversation } from './structured-agent-session-lost-conversation'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { continuingStructuredAgentSessionInput } from './structured-agent-session-handing-over'
+import {
+  assertHandoverEvictedBinding,
+  continuingStructuredAgentSessionInput,
+  handoverHostBaseCallbacks,
+  handoverHostOptionalCallbacks,
+  isHandoverPermissionTransitionNeeded,
+  resolveHandoverCatchFailure,
+  resolveHandoverUnreadyChildCause,
+  shouldAcquireHandoverPermission
+} from './structured-agent-session-handing-over'
 import {
   awaitToolsRefresh,
   launchRefreshDue,
@@ -35,9 +45,7 @@ import { structuredAgentSessionEndedChildFailure } from '../termination/structur
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
 
-const neverReachedAgent = () => ({
-  failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true })
-})
+const unreached = { failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true }) }
 
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
@@ -86,24 +94,10 @@ export async function beginStructuredAgentSessionInputHandover(
       fence: awaitedChild.fence,
       adapter: deps.adapter,
       agents: deps.agents,
-      failureTextContext: failureTextContext,
+      failureTextContext,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
-      ...(deps.clearProviderHandoff
-        ? { clearProviderHandoff: () => deps.clearProviderHandoff!(sessionId) }
-        : {}),
-      ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
-      ...(deps.captureTurnBaseline
-        ? {
-            captureTurnBaseline: (
-              clientMessageId: string,
-              signal?: AbortSignal,
-              skipSnapshot?: boolean
-            ) => deps.captureTurnBaseline!(sessionId, clientMessageId, signal, skipSnapshot)
-          }
-        : {}),
-      ...(deps.childOnOtherAccount ? { accountRefreshDue: accountDue } : {}),
-
+      ...handoverHostOptionalCallbacks(deps, sessionId, accountDue),
       admitFreshInput: createFreshInputAdmission(
         deps,
         sessionId,
@@ -127,24 +121,28 @@ export async function beginStructuredAgentSessionInputHandover(
           )
         // Never reached a child; a kept child lacking the launch's tools gets nothing, so a retry works.
         const restartFailed = () =>
-          deps.serialize(sessionId, () => failed(neverReachedAgent(), binding.fence))
+          deps.serialize(sessionId, () => failed(unreached, binding.fence))
+        const run = <T>(fn: () => Promise<T>) =>
+          waitForPromiseWithSignal(deps.serialize(sessionId, fn), signal)
         try {
-          const mode = await waitForPromiseWithSignal(
-            deps.serialize(sessionId, async () => {
-              await validate(signal)
-              return reason === 'tools' || reason === 'replaced' || reason === 'account'
-                ? null
-                : deps.immediatePermission?.(sessionId)
-            }),
-            signal
+          const mode = await run(async () => {
+            await validate(signal)
+            return reason === 'tools' || reason === 'replaced' || reason === 'account'
+              ? null
+              : deps.immediatePermission?.(sessionId)
+          })
+          const transitionNeeded = isHandoverPermissionTransitionNeeded(
+            mode,
+            reason,
+            binding.permissionMode,
+            Boolean(
+              mode &&
+              deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) !== undefined
+            )
           )
-          const transitionNeeded =
-            mode &&
-            (reason === 'auto' ||
-              mode !== binding.permissionMode ||
-              deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) !== undefined)
           if (
             transitionNeeded &&
+            mode &&
             deps.adapter.settlePermissionTransition &&
             !(await waitForPromiseWithSignal(
               deps.adapter.settlePermissionTransition({
@@ -168,8 +166,7 @@ export async function beginStructuredAgentSessionInputHandover(
             return restartFailed()
           }
           // Outside the chat's lane, bounded: the kept child's replay acks on its own meanwhile.
-          const held = reason === 'tools' ? await awaitToolsRefresh(toolsRefresh, signal) : null
-          if (held === 'pending') {
+          if (reason === 'tools' && (await awaitToolsRefresh(toolsRefresh, signal)) === 'pending') {
             deps.logger.warn('input handover tools refresh stayed pending', {
               scope: 'input-handover',
               sessionId,
@@ -179,145 +176,123 @@ export async function beginStructuredAgentSessionInputHandover(
             // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
             return restartFailed()
           }
-          const claim = await waitForPromiseWithSignal(
-            deps.serialize(sessionId, async () => {
-              await validate(signal)
-              if (
-                !ownsInput() ||
-                !continuingStructuredAgentSessionInput(session.journal, next.clientMessageId)
-              ) {
-                throw new Error('input continuation no longer owns its submission')
-              }
-              const latest = deps.immediatePermission?.(sessionId)
-              const permissionAcquire =
-                (reason === 'auto' && latest === 'auto') ||
-                (!!latest &&
-                  (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
-                    latest !== binding.permissionMode))
-              // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
-              const acquire =
-                reason === 'tools'
-                  ? await toolsDue()
-                  : reason === 'account'
-                    ? await accountDue(signal)
-                    : reason === 'replaced' || permissionAcquire
-              if (!acquire) {
-                return null
-              }
-              await (deps.stopPermissionTransitionChild
-                ? deps.stopPermissionTransitionChild(sessionId)
-                : deps.retireOutgrownChild(sessionId, next.clientMessageId))
-              signal?.throwIfAborted()
-              const ended = session.lastEndedChild
-              if (
-                !ownsInput() ||
-                session.child ||
-                !ended ||
-                !sameProviderChild(ended, binding) ||
-                !ended.rootGone ||
-                ended.cause !== 'evict'
-              ) {
-                throw new Error('input continuation lost its provider binding')
-              }
-              return deps.startProviderChild(sessionId, next)
-            }),
-            signal
-          )
+          const claim = await run(async () => {
+            await validate(signal)
+            if (
+              !ownsInput() ||
+              !continuingStructuredAgentSessionInput(session.journal, next.clientMessageId)
+            ) {
+              throw new Error('input continuation no longer owns its submission')
+            }
+            const latest = deps.immediatePermission?.(sessionId)
+            const permissionAcquire = shouldAcquireHandoverPermission(
+              reason,
+              latest,
+              binding.permissionMode,
+              latest
+                ? deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest)
+                : undefined
+            )
+            // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
+            const acquire =
+              reason === 'tools'
+                ? await toolsDue()
+                : reason === 'account'
+                  ? await accountDue(signal)
+                  : reason === 'replaced' || permissionAcquire
+            if (!acquire) {
+              return null
+            }
+            await (deps.stopPermissionTransitionChild
+              ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`)
+              : deps.retireOutgrownChild(sessionId, next.clientMessageId))
+            signal?.throwIfAborted()
+            const ended = session.lastEndedChild
+            assertHandoverEvictedBinding({
+              ownsInput: ownsInput(),
+              hasChild: Boolean(session.child),
+              ended,
+              isSameBinding: Boolean(ended && sameProviderChild(ended, binding))
+            })
+            return deps.startProviderChild(sessionId, next)
+          })
           if (!claim) {
             return { kind: 'ready', isCurrent }
           }
           const started = await waitForPromiseWithSignal(claim.outcome, signal)
           if (!started.ok) {
             // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
-            return deps.serialize(sessionId, () =>
-              failed(
-                started.aborted
-                  ? { failure: agentSessionFailureFact('cancelled') }
-                  : refusedStructuredAgentSessionStart(deps.record(sessionId), started).cause,
-                deps.conversationFence(sessionId)
-              )
-            )
+            return deps.serialize(sessionId, () => {
+              const cause = started.aborted
+                ? { failure: agentSessionFailureFact('cancelled') }
+                : refusedStructuredAgentSessionStart(deps.record(sessionId), started).cause
+              return failed(cause, deps.conversationFence(sessionId))
+            })
           }
           const child = deps.sessions.get(sessionId)?.child
-          const rebound = await waitForPromiseWithSignal(
-            deps.serialize(sessionId, async () => {
-              signal?.throwIfAborted()
-              const current = deps.sessions.get(sessionId)?.child
-              if (
-                !ownsInput() ||
-                !current ||
-                current !== child ||
-                current.close ||
-                current.phase !== 'ready'
-              ) {
-                const ended = session.lastEndedChild
-                return failed(
-                  (ended && (!child || sameProviderChild(ended, child))
-                    ? structuredAgentSessionEndedChildFailure(ended)
-                    : undefined) ?? { failure: agentSessionFailureFact('startFailed') },
-                  child?.fence ?? deps.conversationFence(sessionId),
-                  child?.generation ?? next.clientMessageId
-                )
-              }
-              binding = current
-              recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
-              await rebind(current.fence)
-              await validate(signal)
-              return null
-            }),
-            signal
-          )
-          if (rebound) {
-            return rebound
-          }
-          return { kind: 'ready', isCurrent }
+          const rebound = await run(async () => {
+            signal?.throwIfAborted()
+            const current = deps.sessions.get(sessionId)?.child
+            if (
+              !ownsInput() ||
+              !current ||
+              current !== child ||
+              current.close ||
+              current.phase !== 'ready'
+            ) {
+              const cause = resolveHandoverUnreadyChildCause({
+                ended: session.lastEndedChild,
+                child: child ?? undefined,
+                sameChild: (a, b) => sameProviderChild(a, b as NonNullable<typeof child>),
+                endedFailure: structuredAgentSessionEndedChildFailure,
+                startFailedFact: { failure: agentSessionFailureFact('startFailed') }
+              }) as StartFailure['cause']
+              return failed(
+                cause,
+                child?.fence ?? deps.conversationFence(sessionId),
+                child?.generation ?? next.clientMessageId
+              )
+            }
+            binding = current
+            await assertRestartKeptConversation(reason, next, sessionId, session, deps)
+            recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
+            await rebind(current.fence)
+            await validate(signal)
+            return null
+          })
+          return rebound ?? { kind: 'ready', isCurrent }
         } catch (error) {
           if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
             return { kind: 'failed', fence: binding.fence, outcome: error.outcome }
           }
-          if (signal?.aborted) {
-            return deps.serialize(sessionId, () => {
-              const ended = session.lastEndedChild
-              return failed(
-                (ended?.cause === 'exit'
-                  ? structuredAgentSessionEndedChildFailure(ended)
-                  : null) ?? {
-                  failure: agentSessionFailureFact('cancelled')
-                },
-                deps.conversationFence(sessionId)
-              )
+          if (!signal?.aborted) {
+            deps.logger.warn('input handover failed before restart completed', {
+              scope: 'input-handover',
+              sessionId,
+              reason,
+              fence: binding.fence,
+              bindingClose: binding.close,
+              isBound: isBound(),
+              error: error instanceof Error ? error.message : String(error)
             })
           }
-          deps.logger.warn('input handover failed before restart completed', {
-            scope: 'input-handover',
-            sessionId,
-            reason,
-            fence: binding.fence,
-            bindingClose: binding.close,
-            isBound: isBound(),
-            error: error instanceof Error ? error.message : String(error)
-          })
+          const failureCause = resolveHandoverCatchFailure({
+            aborted: Boolean(signal?.aborted),
+            lastEndedChild: session.lastEndedChild,
+            bindingClosedAndBound: Boolean(binding.close && isBound()),
+            error,
+            cancelledFact: { failure: agentSessionFailureFact('cancelled') },
+            unverifiableRefusal: { refusal: previousExitUnverifiableRefusal() },
+            startupFailureFact: (err) => ({ failure: providerStartupFailureFact(err) }),
+            endedFailure: structuredAgentSessionEndedChildFailure
+          }) as StartFailure['cause']
           return deps.serialize(sessionId, () =>
-            failed(
-              binding.close && isBound()
-                ? { refusal: previousExitUnverifiableRefusal() }
-                : { failure: providerStartupFailureFact(error) },
-              deps.conversationFence(sessionId)
-            )
+            failed(failureCause, deps.conversationFence(sessionId))
           )
         }
       },
 
-      currentWork: () => deps.currentWork(sessionId),
-      readWork: deps.readWork(sessionId),
-      childWork: () => deps.readChildWork(sessionId),
-      childWorkOpen: () => deps.childWorkOpen(sessionId),
-      now: deps.now,
-      acquireAborts: deps.acquireAborts,
-      deliveryOrder: deps.deliveryOrder,
-      workChanged: () => deps.workChanged?.(sessionId),
-      holdClosedInput: (id, fence, cause) =>
-        deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),
+      ...handoverHostBaseCallbacks(deps, sessionId),
       settled: (id) => settleRestartSelection(session, id),
       settleEndedInput: async (owner) => {
         if (session.lastEndedChild && sameProviderChild(session.lastEndedChild, binding)) {

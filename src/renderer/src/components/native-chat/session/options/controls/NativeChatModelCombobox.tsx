@@ -172,14 +172,14 @@ export function NativeChatModelCombobox({
             ))}
             <CommandGroup>
               {[
-                ...(sections.legacy?.rows ?? []).map(renderChoice),
                 <AgentPickerLegacyModelsToggle
                   key="legacy-toggle"
                   total={sections.legacy?.count ?? 0}
                   expanded={legacyExpanded}
                   selection="palette"
                   onToggle={toggleLegacy}
-                />
+                />,
+                ...(sections.legacy?.rows ?? []).map(renderChoice)
               ]}
             </CommandGroup>
           </NativeChatSessionOptionWriteGroup>

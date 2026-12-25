@@ -4,6 +4,11 @@ import { agentSessionThrownFailure } from '../../../../../../../shared/agent-ses
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { agentSessionWriteFailureText } from '../../../messages/notices/agent-session-write-notice-text'
 import { SessionOptionApplyError } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-apply-failure'
+import { errorMessage } from '../../../../../../../shared/errors/error-message'
+import type {
+  SessionOptionDescriptor,
+  SessionOptionValue
+} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { sessionOptionApplyErrorText } from './native-chat-session-option-apply-error-text'
 
 /** Translate host log errors through the failure table; local errors are already user-facing. */
@@ -14,7 +19,7 @@ function optionUpdateFailureDescription(error: unknown): string {
   if (error instanceof SessionOptionApplyError) {
     return sessionOptionApplyErrorText(error)
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 export function runSessionOptionSurfaceCall<T>(
@@ -31,4 +36,32 @@ export function runSessionOptionSurfaceCall<T>(
       )
     })
     .finally(() => setPending(null))
+}
+
+export type PendingSessionOptionPick = { id: string; value?: SessionOptionValue }
+
+// Show pending picks in place while open; refusal restores the host snapshot.
+export function withPendingSessionOptionValue(
+  descriptor: SessionOptionDescriptor,
+  pending: PendingSessionOptionPick | null
+): SessionOptionDescriptor {
+  if (pending?.id !== descriptor.id) {
+    return descriptor
+  }
+  const { kind } = descriptor
+  if (kind.type === 'select' && typeof pending.value === 'string') {
+    return {
+      ...descriptor,
+      valueSource: 'dispatched',
+      kind: { ...kind, currentValue: pending.value }
+    }
+  }
+  if (kind.type === 'boolean' && typeof pending.value === 'boolean') {
+    return {
+      ...descriptor,
+      valueSource: 'dispatched',
+      kind: { ...kind, currentValue: pending.value }
+    }
+  }
+  return descriptor
 }
