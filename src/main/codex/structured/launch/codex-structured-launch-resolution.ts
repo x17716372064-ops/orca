@@ -34,11 +34,7 @@ import {
   wantedCodexTarget,
   type CodexPreparedLaunchAccount
 } from './codex-structured-launch-account'
-export {
-  classifyPreparedCodexLaunchAccount,
-  codexRunAccount,
-  type CodexPreparedLaunchAccount
-} from './codex-structured-launch-account'
+export { codexRunAccount } from './codex-structured-launch-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveCodexCommandAsync } from '../../../codex-cli/command'
@@ -94,7 +90,7 @@ export type CodexStructuredInvocationDeps = Pick<
 }
 
 /** The resolver's own shape, so a renamed field can't silently read as absent. */
-export type CodexStructuredInvocation = StructuredAgentCommand & {
+type CodexStructuredInvocation = StructuredAgentCommand & {
   environment: NodeJS.ProcessEnv | undefined
 }
 

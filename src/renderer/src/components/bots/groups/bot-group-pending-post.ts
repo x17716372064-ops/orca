@@ -1,4 +1,4 @@
-import { botGroupOwnerMessageBlocks } from '../../../../../shared/bots/bot-group'
+import { botGroupOwnerMessageBlocks } from '../../../../../shared/bots/groups/bot-group'
 import { pendingCommentImages } from '../../../../../shared/bots/items/bot-item-pending-comment-uploads'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 
@@ -37,4 +37,24 @@ export function settlePendingDecision(
   active.decide = null
   decide(choice)
   return true
+}
+
+export function botGroupAttachmentBlockedNotice(
+  noticeText: string | null | undefined,
+  remoteCapability: 'unknown' | 'supported' | 'unsupported',
+  hostName: string,
+  t: (key: string, fallback: string, vars?: Record<string, string>) => string
+): string {
+  if (noticeText) {
+    return noticeText
+  }
+  return remoteCapability === 'unsupported'
+    ? t('bots.groups.attachmentsHostTooOld', '{{host}} needs an update to attach files in group chats.', {
+        host: hostName
+      })
+    : t(
+        'bots.groups.attachmentsHostUnreachable',
+        "Can't reach {{host}}. Check that it's online and connected, then try again.",
+        { host: hostName }
+      )
 }

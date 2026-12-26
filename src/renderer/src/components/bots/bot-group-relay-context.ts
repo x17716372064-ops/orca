@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../shared/bots/groups/bot-group'
 import type { SessionOptionsSurface } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 

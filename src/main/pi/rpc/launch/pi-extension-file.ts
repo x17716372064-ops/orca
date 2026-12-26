@@ -6,7 +6,7 @@ import {
   PI_BOT_TOOLS_EXTENSION_FILE,
   PI_BOT_TOOLS_EXTENSION_SOURCE,
   type piBotToolsConfig
-} from '../../../bots/bot-tools-pi'
+} from '../../../bots/tools/bot-tools-pi'
 
 /** Writes an extension Orca loads into Pi once per content change and returns its path. */
 export async function writePiExtensionFile(

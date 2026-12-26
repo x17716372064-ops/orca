@@ -127,3 +127,22 @@ export function codexAcquisitionExitFailure(error: Error, cancelled: boolean) {
     ? providerStartupFailureFact(error)
     : agentSessionFailureFact('providerExited', { detail: providerDiagnosticOf(error) })
 }
+
+export function createCodexAttemptDispose(
+  attempt: CodexAcquisitionAttempt,
+  unbindReadingControl: (() => void) | undefined,
+  translator: { dispose: () => void } | null
+): () => void {
+  let disposed = false
+  return () => {
+    if (disposed) {
+      return
+    }
+    attempt.historyCatchUp?.abort()
+    disposed = true
+    unbindReadingControl?.()
+    attempt.window.prompts.clear()
+    attempt.window.drain()
+    translator?.dispose()
+  }
+}

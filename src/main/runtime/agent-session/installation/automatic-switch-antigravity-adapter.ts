@@ -1,5 +1,5 @@
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { antigravityChatSignIn } from '../../../antigravity/chat/antigravity-chat-account'
 import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'

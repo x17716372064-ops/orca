@@ -25,7 +25,7 @@ import { BotSidebarDragContext } from './ordering/BotSidebarDragFrame'
 import { SharedBotRequestRows } from '../sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from '../groups/use-bot-group-delete'
-import { findBotGroupRoom, type BotGroup } from '../../../../../shared/bots/bot-group'
+import { findBotGroupRoom, type BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { BotSidebarSectionHeader } from './BotSidebarSectionHeader'
 
 import { LazyBotGroupMembersDialog, LazyBotCreationDialog } from '../create/lazy-bot-dialogs'

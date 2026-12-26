@@ -13,14 +13,14 @@ import {
   type GroupedBotDisplayItem
 } from '../../../../shared/bots/bot-custom-folders'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../shared/bots/groups/bot-group'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { BotSidebarEntry } from '../../../../shared/bots/sidebar/bot-sidebar-entries'
 import {
   botPreviewSignal,
   type BotPreviewFacts
 } from '../../../../shared/bots/sidebar/bot-collapsed-preview'
-import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { botSidebarEntryKey } from './hosts/bot-sidebar-entry-keys'
 
 type BotFolderPreviewFact = BotPreviewFacts & {
   bot: Pick<Bot | BotGroup, 'hostId' | 'id'>

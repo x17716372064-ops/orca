@@ -1,3 +1,4 @@
+import { recordCodexHelperSettlement } from '../provider-history/journal-domain-codex-settlement'
 import { checkpointJournalRequestEvents } from '../request-failures/journal-writer-request-events'
 export { journalSqlTextSteps } from './journal-sql-message-commit'
 import type Database from '../../../sqlite/sync-database'
@@ -125,12 +126,8 @@ function writeStep(
     )
     return { commit, outcome: { kind: 'committed', wrote: commit.coordinates.length > 0 } }
   }
-  const view = journalDomainTimelineReads(
-    db,
-    target,
-    command.facts?.stopSettle,
-    step.kind === 'settlement' ? undefined : step.options.fence
-  )
+  const fence = step.kind === 'settlement' ? undefined : step.options.fence
+  const view = journalDomainTimelineReads(db, target, command.facts?.stopSettle, fence)
   if (step.kind === 'settlement') {
     if (hasJournalDomainSettlement(db, target, step.settlementId)) {
       return { outcome: { kind: 'committed', wrote: false } }
@@ -181,6 +178,9 @@ function writeStep(
             recordSettlement(db, target, `${key}:${turn}`)
           }
         }
+      }
+      if (recordCodexHelperSettlement(db, target, step.settlementId, step.fence, resolution)) {
+        return { outcome: { kind: 'committed', wrote: false } }
       }
       mutations = historyMutations
     } else {

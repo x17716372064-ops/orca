@@ -1,10 +1,10 @@
 import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
-} from '../../antigravity/antigravity-chat-auth-environment'
+} from '../../antigravity/chat/antigravity-chat-auth-environment'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
 import { buildIntendedOptionsWithoutRelayPrefix } from '../../../shared/third-party-relays/relay-resolution'
-import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
+import { botToolsOffInstruction } from '../../bots/tools/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import * as launchMcp from './acp-structured-launch-mcp'

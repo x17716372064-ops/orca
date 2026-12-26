@@ -228,8 +228,10 @@ export async function acquireCodexStructuredSession(input: {
     }
     acquisitions.assertCurrent(sessionId, attempt)
     const process = await spawnIdentity.read(connection.pid)
+    // Only the journal translator captures an app's view, and a read-only thread runs no MCP servers.
+    const mcpApps = translator !== null && !launch.readOnly
     const named = acquireInput.targetAccount
-      ? await connOpener.initializeNamedCodexLaunch(connection, launch.cwd, acquireInput.signal)
+      ? await connOpener.initializeNamedCodexLaunch(connection, launch.cwd, mcpApps, acquireInput)
       : undefined
     acquisitions.assertCurrent(sessionId, attempt)
     if (connection.closed && exitedOnItsOwn) {
@@ -237,18 +239,11 @@ export async function acquireCodexStructuredSession(input: {
     }
     sessionState.assertCodexConnectionOpen(connection, sessionId)
     attempt.acquisitionGeneration = acquisitionGeneration
-    let disposed = false
-    attempt.dispose = () => {
-      if (disposed) {
-        return
-      }
-      attempt.historyCatchUp?.abort()
-      disposed = true
-      unbindReadingControl?.()
-      acquisition.prompts.clear()
-      acquisition.drain()
-      translator?.dispose()
-    }
+    attempt.dispose = acqLifecycle.createCodexAttemptDispose(
+      attempt,
+      unbindReadingControl,
+      translator
+    )
     const launchAccount = accounts.codexRunAccount(launch, connection)
     if (launchAccount.kind === 'kept') {
       authRetirement.resetKeptCodexAttemptAuth(attempt)
@@ -262,6 +257,7 @@ export async function acquireCodexStructuredSession(input: {
       return openCodexStructuredSession(
         {
           named,
+          mcpApps,
           input: acquireInput,
           deps,
           launch: { ...launch, codexHome },

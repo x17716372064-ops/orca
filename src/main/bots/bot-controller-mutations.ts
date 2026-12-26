@@ -9,8 +9,8 @@ import {
 } from '../../shared/rpc-contract/bots-params'
 import { applyCreatedBotRelayOverrideToConfig } from '../../shared/third-party-relays/relay-bot-override'
 import { getThirdPartyRelayStore } from '../third-party-relays/relay-secret-store'
-import { findBotDeleteWorkspace, type BotStore } from './bot-controller-store'
-import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { findBotDeleteWorkspace, type BotStore } from './core/bot-controller-store'
+import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './workspaces/bot-home'
 
 export function applyBotRelaySelectionIfPresent(
   bot: Bot,

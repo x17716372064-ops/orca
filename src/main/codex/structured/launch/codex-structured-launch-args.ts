@@ -226,7 +226,7 @@ export async function resolveCodexThreadConfig(
     return null
   }
   const { codexBotToolsThreadConfig, readCodexStdioToolNames } =
-    await import('../../../bots/bot-tools-codex')
+    await import('../../../bots/tools/bot-tools-codex')
   return codexBotToolsThreadConfig(tools, await readCodexStdioToolNames(codexHome), sessionId)
 }
 

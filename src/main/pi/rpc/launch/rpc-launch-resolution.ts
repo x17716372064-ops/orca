@@ -46,7 +46,7 @@ import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-root
 import { writeAcpInstructionsFile } from '../../../acp/launch/acp-instructions'
 import { deliverHostMcpServersBesideConfig } from '../../../mcp-servers/session-host-mcp-delivery'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
-import { piBotToolsConfig } from '../../../bots/bot-tools-pi'
+import { piBotToolsConfig } from '../../../bots/tools/bot-tools-pi'
 import { resolvePiBotToolsLaunch } from './pi-extension-file'
 import {
   inheritWindowsDiscoveryPath,
