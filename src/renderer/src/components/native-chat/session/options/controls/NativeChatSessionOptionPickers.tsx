@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { useRelaySessionModelChoices } from '../../../../settings/accounts/relays/apply-relay-model-catalog'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
@@ -29,6 +29,8 @@ import {
   withPendingSessionOptionValue,
   type PendingSessionOptionPick
 } from './native-chat-session-option-surface-call'
+import { effortSliderLevels } from './native-chat-effort-levels'
+import { useEffortLabel } from './NativeChatEffortLabel'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
@@ -47,6 +49,7 @@ import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view
 import { useNativeChatShownChat } from '../../../pane/ownership/use-native-chat-shown-chat'
 
 export type NativeChatSessionOptionPickersProps = {
+  stepEffortRef?: React.Ref<(direction: 1 | -1) => boolean>
   surface: SessionOptionsSurface | null
   snapshot: SessionOptionDescriptor[]
   isWorking: boolean
@@ -65,7 +68,8 @@ export type NativeChatSessionOptionPickersProps = {
 type PendingPick = PendingSessionOptionPick
 const NO_PENDING_PICKS: ReadonlyMap<string, PendingPick> = new Map()
 
-function SessionOptionPopover(props: {
+type SessionOptionPopoverProps = {
+  stepEffortRef?: NativeChatSessionOptionPickersProps['stepEffortRef']
   demandModelCatalog?: () => void
   checkCliUpdate?: () => void
   cliUpdate?: SessionOptionsCliUpdate
@@ -82,7 +86,45 @@ function SessionOptionPopover(props: {
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   agent?: string
   defaultOpen?: boolean
-}): React.JSX.Element {
+}
+
+function useEffortShortcut(
+  { stepEffortRef, model, pendingIds, isWorking, onSet }: SessionOptionPopoverProps,
+  effort: SessionOptionDescriptor | undefined,
+  harnessSwitch: SessionOptionPopoverProps['harnessSwitch'],
+  open: boolean
+): void {
+  useImperativeHandle(stepEffortRef, () => (direction: 1 | -1) => {
+    if (
+      open ||
+      harnessSwitch?.pendingSwitch ||
+      harnessSwitch?.queuedSwitch ||
+      harnessSwitch?.switching ||
+      !effort?.settable ||
+      effort.category !== 'thought_level' ||
+      effort.action ||
+      effort.kind.type !== 'select' ||
+      effort.valueSource === 'unknown' ||
+      (isWorking && effort.transport !== 'agent-session')
+    ) {
+      return false
+    }
+    const { choices, currentValue } = effort.kind
+    const { stops } = effortSliderLevels(choices)
+    const index = stops.findIndex((stop) => stop.value === currentValue)
+    if (stops.length < 2 || index === -1) {
+      return false
+    }
+    const next = stops[index + direction]
+    if (!next || pendingIds.has(effort.id) || pendingIds.has(model.id)) {
+      return true
+    }
+    onSet(effort, next.value)
+    return true
+  })
+}
+
+function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Element {
   const t = useTranslate()
   const { model, options, pendingIds, demandModelCatalog, checkCliUpdate } = props
   // Until released, the pill and picker stay as they were before switching: no agent icon or tabs.
@@ -159,6 +201,15 @@ function SessionOptionPopover(props: {
   const optionsLabel = harnessSwitch
     ? harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)
     : liveOptionsLabel
+  useEffortShortcut(props, effort, harnessSwitch, open)
+  const effortLabel = useEffortLabel({
+    agent: shownAgent ?? props.agent,
+    model,
+    modelPending: pendingIds.has(model.id),
+    effort,
+    pendingSwitch,
+    optionsLabel
+  })
   const pendingSwitchHint = harnessSwitch?.hidePendingSwitchNotice
     ? null
     : pendingSwitch
@@ -204,6 +255,7 @@ function SessionOptionPopover(props: {
   return (
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
       <NativeChatSessionOptionPickerTrigger
+        effort={effortLabel}
         agentIcon={shownAgent}
         compactAgentIcon={shownAgent ?? props.agent}
         modelLabel={modelLabel}
@@ -231,6 +283,7 @@ function SessionOptionPopover(props: {
         }}
       />
       <PopoverContent
+        tone="translucent"
         // Why end: the pill's label changes under an open picker; only its right edge stays put.
         align="end"
         side="top"

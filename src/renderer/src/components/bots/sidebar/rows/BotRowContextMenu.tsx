@@ -40,7 +40,7 @@ import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from '../../core/bot-presentation'
-import { openBotSettings } from '../../panel/bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { BotMoveToFolderMenuSub } from '../../BotMoveToFolderMenuSub'
 import { useBotGroupDelete } from '../../groups/use-bot-group-delete'
 import { useDeleteBot } from '../../core/use-delete-bot'
@@ -120,7 +120,7 @@ export function BotRowMenuItems({
   }
   return (
     <>
-      <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
+      <ContextMenuItem onSelect={() => openBotSettings(bot)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
       </ContextMenuItem>

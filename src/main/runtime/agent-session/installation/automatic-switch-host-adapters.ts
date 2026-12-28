@@ -1,3 +1,4 @@
+import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { switchTargetHold } from './switch-target-hold'
@@ -75,7 +76,7 @@ export type HostAutomaticSwitchAdapterDeps = {
     getSettings: () => AccountSwitchSettings
     onSettingsChanged?: RuntimeStore['onSettingsChanged']
     updateSettings?: (patch: AccountSwitchStatePatch) => void
-    flushPendingOrThrowAsync?: (opts: {
+    flushPendingOrThrowAsync: (opts: {
       drainToStableGeneration: boolean
       trackedOnly: boolean
     }) => Promise<void>
@@ -130,15 +131,14 @@ export function createHostAutomaticSwitchAdapters(
     const terminal = provider === 'claude' ? claudeTerminal : codexTerminal
     const otherSavedAccount = createOtherSavedAccountCheck(provider)
     let inFlightSwitch: Promise<void> | null = null
+    const { settings, usageRateLimits } = deps
+    const targetHold = switchTargetHold(provider, settings, usageRateLimits, terminal.hostAccount)
     return {
       provider,
-      targetHold: switchTargetHold(
-        provider,
-        deps.settings,
-        deps.usageRateLimits,
-        terminal.hostAccount
-      ),
+      targetHold,
+      liveAccount: targetHold.liveAccount,
       label,
+      ...managedSwitchHistory(provider, deps.settings, deps.usageRateLimits),
       after: () =>
         resolveAutomaticSwitchAfterMs(
           getThirdPartyRelayStore()?.getSettings().thirdPartyRelays,
@@ -159,6 +159,7 @@ export function createHostAutomaticSwitchAdapters(
                   inFlightSwitch = flight
                 },
                 settings: deps.settings,
+                saveState: (patch) => deps.requireStore().updateSettings?.(patch),
                 usageRateLimits: deps.usageRateLimits,
                 structuredAgentLaunchEnv: (s) => deps.structuredAgentLaunchEnv('codex', s),
                 selection: () => deps.hostAccountSelection('codex')
@@ -256,8 +257,9 @@ export function createHostAutomaticSwitchAdapters(
   // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both.
   const openCode = dataAdapter('opencode', 'OpenCode')
   const devin = dataAdapter('devin', 'Devin')
+  const muse = dataAdapter('muse', 'Muse')
   onProfileSignIn((provider, id, signedIn) => {
-    const adapter = provider === 'opencode' ? openCode : devin
+    const adapter = provider === 'opencode' ? openCode : provider === 'devin' ? devin : muse
     if (signedIn) {
       adapter.signedIn(id)
     } else {
@@ -270,6 +272,7 @@ export function createHostAutomaticSwitchAdapters(
     ['antigravity', antigravityAdapter],
     ['opencode', openCode],
     ['opencode2', openCode],
-    ['devin', devin]
+    ['devin', devin],
+    ['muse', muse]
   ])
 }

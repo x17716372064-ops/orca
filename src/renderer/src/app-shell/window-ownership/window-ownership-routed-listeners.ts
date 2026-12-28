@@ -12,16 +12,28 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
     return
   }
   const ownership = window.api?.ownership
+  let lastInputAt = 0
+  if (ownership?.onBotOpen || ownership?.consumePendingBotOpen) {
+    // The new owner can receive input while a click is still loading in the previous window.
+    const recordInput = (): void => {
+      lastInputAt = Date.now()
+    }
+    const controller = new AbortController()
+    const options = { capture: true, signal: controller.signal }
+    window.addEventListener('keydown', recordInput, options)
+    window.addEventListener('pointerdown', recordInput, options)
+    unsubs.push(() => controller.abort())
+  }
   // Bot open handlers pull in file-link and chat-launch code no idle window needs.
   const handlers = createLazyEventBridge(
-    () => import('@/runtime/window-ownership/bot-open-routing-listener'),
+    () => import('@/app-shell/window-ownership/bot-open-routing-listener'),
     'bot-open-routing'
   )
   unsubs.push(handlers.dispose)
   // Main keeps no copy of what it sends here, so a load failure must say so, not reload it away.
   const applyBotOpen = (request: BotOpenRequest, openOrder: number): void =>
     handlers.runConsumed(
-      (module) => module.applyBotOpenRequest(request, openOrder),
+      (module) => module.applyBotOpenRequest(request, openOrder, () => lastInputAt),
       showOpenRequestFailedToast
     )
   // Main pushes live opens only once it has answered the pull below, but a push can overtake that

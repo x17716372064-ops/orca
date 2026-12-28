@@ -85,6 +85,7 @@ type PanePasteHandlerOptions = Pick<
   localHandle: Parameters<typeof useNativeChatComposerHandle>[0]
   resend: ComposerHandleOptions['resend']
   draftScopeKey: string
+  acceptsImages?: boolean
   paneKey: string
   targetPtyId: ComposerFileDropOptions['targetPtyId']
   structuredTransport: ComposerFileDropOptions['structuredTransport']
@@ -96,6 +97,7 @@ export function useNativeChatComposerPanePasteHandler({
   localHandle,
   resend,
   draftScopeKey,
+  acceptsImages,
   paneKey,
   targetPtyId,
   structuredTransport,
@@ -114,6 +116,7 @@ export function useNativeChatComposerPanePasteHandler({
   return useNativeChatComposerHandle(localHandle, {
     resend,
     attachmentScopeKey: draftScopeKey,
+    acceptsImages,
     textareaRef,
     isComposing,
     caret,

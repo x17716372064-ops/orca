@@ -4,11 +4,11 @@ import {
   type JournalDomainItemWrite,
   type JournalDomainItemCommit
 } from '../items/journal-domain-item'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalStepOutcome, JournalWriterStep } from './journal-writer-step'
 import type { JournalWriterCommand } from './journal-writer-command'
 import { journalSqlFailure, type JournalSqlFailure } from '../journal-sql-failure'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { journalContextEpoch } from '../context-epochs/journal-context-epoch'
 
 export type JournalSqlMessage = JournalDomainItemWrite & { body: AgentJournalMessageItem }

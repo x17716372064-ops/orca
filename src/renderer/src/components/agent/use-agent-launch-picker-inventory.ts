@@ -3,6 +3,14 @@ import {
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import {
+  INTERACTIVE_PICK_AGENTS,
+  remembersInteractiveChatPicks
+} from '#shared/native-chat/input/native-chat-session-options'
+import {
+  interactiveChatPicks,
+  selectedClaudeAccount
+} from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { fingerprintString } from '../../../../shared/text/string-fingerprint'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
@@ -171,31 +179,52 @@ export function useAgentLaunchPickerInventorySource(
   const observesHostCatalog =
     model.state === 'settled' && model.rows.some(reads.refreshOnInvalidation)
   const canDiscoverEfforts = reads.canDiscoverEfforts
-  const keyInputs = [
-    seedSource,
-    context?.key,
-    context?.workspace,
-    context?.pairingRevision,
-    context?.runtimeId,
-    ...(observesHostCatalog ? [registeredAgents, coherentCatalog, canDiscoverEfforts] : []),
-    worktreeId,
-    selector,
-    executionHostId,
-    model.state === 'settled' ? model.rows : [],
-    model.state === 'settled' ? model.detection.detectedIds : [],
-    model.state === 'settled' ? model.defaultTuiAgent : undefined,
-    settings && {
-      agentDefaultArgs: settings.agentDefaultArgs,
-      agentLaunchChoices: settings.agentLaunchChoices,
-      agentPermissionDefault: settings.agentPermissionDefault,
-      agentPermissionOverrides: settings.agentPermissionOverrides,
-      nativeChatSessionOptions: settings.nativeChatSessionOptions,
-      chat: seedSource === 'chat' && settings.nativeChatSessionOptions?.codex?.interactive,
-      nativeChatPermissionMode: settings.nativeChatPermissionMode,
-      thirdPartyRelays: state.settings?.thirdPartyRelays
-    }
-  ]
-  const key = fingerprintString(JSON.stringify(keyInputs))
+  const key = useMemo(
+    () =>
+      fingerprintString(
+        JSON.stringify([
+          seedSource,
+          context?.key,
+          context?.workspace,
+          context?.pairingRevision,
+          context?.runtimeId,
+          ...(observesHostCatalog ? [registeredAgents, coherentCatalog, canDiscoverEfforts] : []),
+          worktreeId,
+          selector,
+          executionHostId,
+          model.state === 'settled' ? model.rows : [],
+          model.state === 'settled' ? model.detection.detectedIds : [],
+          model.state === 'settled' ? model.defaultTuiAgent : undefined,
+          settings && {
+            agentDefaultArgs: settings.agentDefaultArgs,
+            agentLaunchChoices: settings.agentLaunchChoices,
+            agentPermissionDefault: settings.agentPermissionDefault,
+            agentPermissionOverrides: settings.agentPermissionOverrides,
+            nativeChatSessionOptions: settings.nativeChatSessionOptions,
+            claudeAccount: selectedClaudeAccount(settings),
+            chat:
+              seedSource === 'chat' &&
+              INTERACTIVE_PICK_AGENTS.map((agent) => interactiveChatPicks(settings, agent)),
+            nativeChatPermissionMode: settings.nativeChatPermissionMode,
+            thirdPartyRelays: state.settings?.thirdPartyRelays
+          }
+        ])
+      ),
+    [
+      seedSource,
+      context,
+      worktreeId,
+      selector,
+      executionHostId,
+      model,
+      settings,
+      state.settings?.thirdPartyRelays,
+      registeredAgents,
+      coherentCatalog,
+      canDiscoverEfforts,
+      observesHostCatalog
+    ]
+  )
   const build = (defaults: AgentPickerDefaultSettings | null | undefined) =>
     model.state === 'settled'
       ? agentPickerEntriesFromRows(
@@ -218,7 +247,8 @@ export function useAgentLaunchPickerInventorySource(
       : []
   // Remote createSupport returns the interactive chat seed, even in a settings picker.
   const needsChatSupport = (entry: AgentPickerEntry) =>
-    entry.surfaces.includes('chat') && (entry.agent !== 'codex' || seedSource === 'chat')
+    entry.surfaces.includes('chat') &&
+    (!remembersInteractiveChatPicks(entry.agent) || seedSource === 'chat')
   const stampEntry = (entry: AgentPickerEntry, extra?: Partial<AgentPickerEntry>) => ({
     ...entry,
     ...extra,
